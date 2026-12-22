@@ -1,0 +1,13 @@
+micronaut:
+  application:
+    name: fdp-launcher
+  server:
+    port: ${FDP_HTTP_PORT:8080}
+endpoints:
+  health:
+    enabled: true
+fdp:
+  authorization:
+    issuer: ${FDP_AUTHZEN_ISSUER:}
+    client-id: ${FDP_AUTHZEN_CLIENT_ID:fdp-launcher}
+    client-secret: ${AUTHZEN_CLIENT_SECRET:}

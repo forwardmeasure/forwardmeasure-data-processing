@@ -33,6 +33,7 @@
     <beam-yaml.version>0.1.0-SNAPSHOT</beam-yaml.version>
     <beam.version>2.78.0</beam.version>
     <flink.version>2.2.1</flink.version>
+    <spark.version>4.2.1</spark.version>
     <pulsar.version>4.2.2</pulsar.version>
     <kafka-clients.version>3.9.0</kafka-clients.version>
     <postgresql.version>42.7.15</postgresql.version>
@@ -69,6 +70,8 @@
     <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
     <openapi-generator-maven-plugin.version>7.26.0</openapi-generator-maven-plugin.version>
     <flatten-maven-plugin.version>1.7.3</flatten-maven-plugin.version>
+    <quarkus.platform.version>3.40.1.1</quarkus.platform.version>
+    <spring-boot.version>4.1.1</spring-boot.version>
   </properties>
 
   <modules>
@@ -79,10 +82,13 @@
     <module>fdp-connectors</module>
     <module>fdp-cep</module>
     <module>fdp-runtime-flink</module>
+    <module>fdp-runtime-spark</module>
     <module>fdp-operator</module>
+    <module>fdp-migrations</module>
     <module>fdp-launcher-jpa</module>
     <module>fdp-launcher</module>
     <module>fdp-framework-bindings</module>
+    <module>fdp-deployments</module>
     <module>fdp-it</module>
   </modules>
 
@@ -136,7 +142,17 @@
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-runtime-spark</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
         <artifactId>fdp-operator</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-migrations</artifactId>
         <version>${revision}</version>
       </dependency>
       <dependency>
@@ -189,6 +205,11 @@
       <dependency>
         <groupId>com.forwardmeasure.authzen</groupId>
         <artifactId>forwardmeasure-authzen-api</artifactId>
+        <version>${forwardmeasure-authzen.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.authzen</groupId>
+        <artifactId>forwardmeasure-authzen-client</artifactId>
         <version>${forwardmeasure-authzen.version}</version>
       </dependency>
       <dependency>
@@ -256,6 +277,37 @@
         <groupId>org.apache.beam</groupId>
         <artifactId>beam-runners-flink-2.2</artifactId>
         <version>${beam.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.beam</groupId>
+        <artifactId>beam-runners-spark-4</artifactId>
+        <version>${beam.version}</version>
+        <exclusions>
+          <exclusion>
+            <groupId>org.apache.spark</groupId>
+            <artifactId>spark-connect-shims_2.13</artifactId>
+          </exclusion>
+        </exclusions>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.spark</groupId>
+        <artifactId>spark-core_2.13</artifactId>
+        <version>${spark.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.spark</groupId>
+        <artifactId>spark-sql_2.13</artifactId>
+        <version>${spark.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.spark</groupId>
+        <artifactId>spark-common-utils_2.13</artifactId>
+        <version>${spark.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.spark</groupId>
+        <artifactId>spark-sql-api_2.13</artifactId>
+        <version>${spark.version}</version>
       </dependency>
       <dependency>
         <groupId>org.apache.beam</groupId>
@@ -476,6 +528,16 @@
           <groupId>org.codehaus.mojo</groupId>
           <artifactId>flatten-maven-plugin</artifactId>
           <version>${flatten-maven-plugin.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>io.quarkus</groupId>
+          <artifactId>quarkus-maven-plugin</artifactId>
+          <version>${quarkus.platform.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>org.springframework.boot</groupId>
+          <artifactId>spring-boot-maven-plugin</artifactId>
+          <version>${spring-boot.version}</version>
         </plugin>
       </plugins>
     </pluginManagement>

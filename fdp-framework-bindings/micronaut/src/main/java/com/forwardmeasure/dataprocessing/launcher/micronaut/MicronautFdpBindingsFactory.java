@@ -1,6 +1,8 @@
 package com.forwardmeasure.dataprocessing.launcher.micronaut;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.authzen.AuthorizationService;
+import com.forwardmeasure.authzen.client.AuthzenAuthorizationFactory;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ErrorRecord;
@@ -16,18 +18,20 @@ import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepo
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.openworkflow.common.model.Problem;
 import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Value;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.serde.annotation.SerdeImport;
 import jakarta.inject.Singleton;
+import java.net.URI;
+import java.time.Duration;
 
 /**
  * Thin Micronaut wiring over the unmodified, framework-neutral {@link PipelineLaunchService} and
  * {@link PipelineRunRepository} (technical-vision §20).
  *
  * <p>Registers compile-time {@link Introspected} and {@link SerdeImport} metadata for every
- * reachable {@code fdp-api} record/enum and shared RFC 9457 {@link Problem}, so {@code
- * micronaut-jaxrs-server} can bind requests and serialize responses without adding Micronaut
- * annotations to {@code fdp-api}.
+ * reachable {@code fdp-api} record/enum and shared RFC 9457 {@link Problem}, and wires the
+ * fail-closed Keycloak AuthZEN {@link AuthorizationService} via {@code fdp.authorization.*}.
  */
 @Factory
 @Introspected(
@@ -60,6 +64,32 @@ public class MicronautFdpBindingsFactory {
   @Singleton
   FdpPlanner fdpPlanner() {
     return new FdpPlanner();
+  }
+
+  @Singleton
+  ObjectMapper objectMapper() {
+    return com.forwardmeasure.platform.api.JsonTrees.mapper();
+  }
+
+  @Singleton
+  AuthorizationService authorizationService(
+      ObjectMapper mapper,
+      @Value("${fdp.authorization.issuer}") URI issuer,
+      @Value("${fdp.authorization.client-id}") String clientId,
+      @Value("${fdp.authorization.client-secret}") String clientSecret,
+      @Value("${fdp.authorization.request-timeout:PT5S}") Duration requestTimeout,
+      @Value("${fdp.authorization.decision-ttl:PT5S}") Duration decisionTtl,
+      @Value("${fdp.authorization.maximum-cache-entries:10000}") int cacheEntries,
+      @Value("${fdp.authorization.policy-version:v1}") String policyVersion) {
+    return AuthzenAuthorizationFactory.create(
+        mapper,
+        issuer,
+        clientId,
+        clientSecret,
+        requestTimeout,
+        decisionTtl,
+        cacheEntries,
+        policyVersion);
   }
 
   @Singleton

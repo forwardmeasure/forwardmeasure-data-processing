@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.forwardmeasure</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>fdp-deployments</artifactId>
+  <packaging>pom</packaging>
+  <name>forwardmeasure-data-processing :: Deployments</name>
+  <description>Bootable launcher deployment leaves (Quarkus, Spring Boot, Micronaut) enforcing engine independence (zero Flink/Spark engine JARs on launcher classpath).</description>
+  <modules>
+    <module>launcher-quarkus</module>
+    <module>launcher-spring</module>
+    <module>launcher-micronaut</module>
+  </modules>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>enforce-launcher-engine-independence</id>
+            <goals>
+              <goal>enforce</goal>
+            </goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <message>Launchers dispatch Flink/Spark workloads externally and must not carry engine runtimes.</message>
+                  <searchTransitive>true</searchTransitive>
+                  <excludes>
+                    <exclude>org.apache.beam:beam-runners-flink-2.2:*:*:compile</exclude>
+                    <exclude>org.apache.beam:beam-runners-flink-2.2:*:*:runtime</exclude>
+                    <exclude>org.apache.beam:beam-runners-spark-4:*:*:compile</exclude>
+                    <exclude>org.apache.beam:beam-runners-spark-4:*:*:runtime</exclude>
+                    <exclude>org.apache.flink:flink-streaming-java:*:*:compile</exclude>
+                    <exclude>org.apache.flink:flink-streaming-java:*:*:runtime</exclude>
+                    <exclude>org.apache.spark:spark-core_2.13:*:*:compile</exclude>
+                    <exclude>org.apache.spark:spark-core_2.13:*:*:runtime</exclude>
+                  </excludes>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

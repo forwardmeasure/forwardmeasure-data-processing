@@ -56,6 +56,10 @@
       <artifactId>forwardmeasure-platform-quarkus-security</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.forwardmeasure.authzen</groupId>
+      <artifactId>forwardmeasure-authzen-client</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.quarkus</groupId>
       <artifactId>quarkus-arc</artifactId>
     </dependency>

@@ -11,7 +11,7 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 - **Single version source of truth:** Zero version numbers in child POMs; all versions live in root `pom.xml`.
 - **Zero checked-in generated code.**
 
-## Modules (20 reactor projects)
+## Modules (26 reactor projects)
 
 | Module | Responsibility |
 |---|---|
@@ -26,13 +26,19 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 | `fdp-connectors/fdp-connectors-jdbc` | External user-configured JDBC source/sink (`JdbcIO`, requires `SecretRef`) |
 | `fdp-cep` | Phase 2 native Flink 2.2 CEP: `MatchRecognizeSqlCompiler` (default) + `FlinkCepNfaCompiler` (`flink-cep`) |
 | `fdp-runtime-flink` | Single unified Flink 2.2.1 runner host for `BOUNDED` and `CONTINUOUS` modes |
-| `fdp-operator` | Kube-native `DataPipeline` CRD (`fdp.forwardmeasure.com/v1alpha1`) + Java Operator SDK `5.1.1` reconciler (`Job` / `FlinkDeployment`) |
+| `fdp-runtime-spark` | Optional Spark 4.2.1 batch runner host (`SparkRunner`, rejects `CONTINUOUS` & CEP nodes) |
+| `fdp-operator` | Kube-native `DataPipeline` CRD + `DataPipelineReconciler` + `Fabric8WorkloadApplier` (SSA) + `DataPipelineOperatorMain` (`/q/health/*`) |
 | `fdp-launcher-jpa` | `PipelineRunEntity`, `PipelineRunRepository` (`Criteria` + `PipelineRunEntity_`), Liquibase changelog |
+| `fdp-migrations` | Standalone cloud-neutral Liquibase migration runner (`FdpMigrationsMain`) |
 | `fdp-launcher` | Framework-neutral `PipelineLaunchService` + AuthZEN (`DataProcessingAuthorizationAction`) + JAX-RS `PipelineRunResource` |
-| `fdp-framework-bindings` | Aggregator POM for thin multi-framework DI/CDI bindings (§20): |
-| `fdp-framework-bindings/quarkus` | `fdp-launcher-quarkus-bindings` (`@ApplicationScoped` CDI producers + `forwardmeasure-platform-quarkus-security`) |
-| `fdp-framework-bindings/spring` | `fdp-launcher-spring-bindings` (`@Configuration` + `@ComponentScan` + `forwardmeasure-platform-spring-security`) |
-| `fdp-framework-bindings/micronaut` | `fdp-launcher-micronaut-bindings` (`@Factory` + `@Introspected`/`@SerdeImport` + `MicronautPipelineRunResource` + compile-time processors) |
+| `fdp-framework-bindings` | Aggregator POM for thin multi-framework DI/CDI bindings (§20) + AuthZEN producers: |
+| `fdp-framework-bindings/quarkus` | `fdp-launcher-quarkus-bindings` (`@ApplicationScoped` + `@UnlessBuildProfile("test")` AuthZEN + `quarkus-security`) |
+| `fdp-framework-bindings/spring` | `fdp-launcher-spring-bindings` (`@Configuration` + `@ComponentScan` + `@Lazy` AuthZEN + `spring-security`) |
+| `fdp-framework-bindings/micronaut` | `fdp-launcher-micronaut-bindings` (`@Factory` + `@Introspected`/`@SerdeImport` + `MicronautPipelineRunResource` + AuthZEN + serde tests) |
+| `fdp-deployments` | Aggregator POM for bootable launcher leaves (enforces zero Flink/Spark engine JARs on launcher classpath): |
+| `fdp-deployments/launcher-quarkus` | Bootable Quarkus launcher (`quarkus-rest-jackson`, `quarkus-smallrye-health`) |
+| `fdp-deployments/launcher-spring` | Bootable Spring Boot launcher (`spring-boot-starter-jersey`, `spring-boot-starter-actuator`) |
+| `fdp-deployments/launcher-micronaut` | Bootable Micronaut launcher (`micronaut-http-server-netty`, `micronaut-jaxrs-server`, `micronaut-serde-jackson`) |
 | `fdp-it` | Deep Testcontainers ITs (Pulsar, PostgreSQL + Liquibase + Hibernate, Kafka opt-in, Flink 2.2, CEP, Operator) |
 
 ## Quickstart
