@@ -23,9 +23,11 @@ import com.forwardmeasure.dataprocessing.connectors.jdbc.FdpJdbcBindings;
 import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
+import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
+import com.forwardmeasure.jpa.tenancy.TenantSchema;
 import com.forwardmeasure.platform.identifiers.TenantId;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -33,17 +35,12 @@ import jakarta.persistence.Persistence;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import liquibase.Contexts;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.resource.ClassLoaderResourceAccessor;
 import org.apache.beam.sdk.PipelineResult;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.junit.jupiter.api.Test;
@@ -82,13 +79,43 @@ class PostgresLauncherJpaAndJdbcIT {
   @Test
   void runsLiquibaseAndVerifiesJpaRepositoryIdempotencyConflictAndTenantIsolation()
       throws Exception {
+    // Run production runner twice on dedicated 'fdp' schema AND once via TenantSchemaMigrator
+    FdpMigrationsMain.migrate(
+        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "fdp");
+    FdpMigrationsMain.migrate(
+        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "fdp");
+    String tenantSchema = TenantSchema.forTenant(new TenantId(java.util.UUID.randomUUID())).value();
+    FdpMigrationsMain.migrate(
+        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), tenantSchema);
+
+    // Verify DB-level CHECK constraints reject invalid mode, invalid state, and non-SHA256 digest
     try (Connection conn =
-        DriverManager.getConnection(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
-      var db =
-          DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(conn));
-      new Liquibase("db/changelog/fdp-changelog.yaml", new ClassLoaderResourceAccessor(), db)
-          .update(new Contexts());
+            DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        Statement st = conn.createStatement()) {
+      String validDigest = "a".repeat(64);
+      assertThrows(
+          SQLException.class,
+          () ->
+              st.execute(
+                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id, pipeline_name, execution_mode, spec_digest, state, created_at, updated_at) "
+                      + "VALUES (901, 0, gen_random_uuid(), 't', 'c1', 'p', 'BATCH_INVALID', '"
+                      + validDigest
+                      + "', 'ACCEPTED', now(), now())"));
+      assertThrows(
+          SQLException.class,
+          () ->
+              st.execute(
+                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id, pipeline_name, execution_mode, spec_digest, state, created_at, updated_at) "
+                      + "VALUES (902, 0, gen_random_uuid(), 't', 'c2', 'p', 'BOUNDED', 'not-a-sha256', 'ACCEPTED', now(), now())"));
+      assertThrows(
+          SQLException.class,
+          () ->
+              st.execute(
+                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id, pipeline_name, execution_mode, spec_digest, state, created_at, updated_at) "
+                      + "VALUES (903, 0, gen_random_uuid(), 't', 'c3', 'p', 'BOUNDED', '"
+                      + validDigest
+                      + "', 'BOGUS_STATE', now(), now())"));
     }
 
     EntityManagerFactory emf =
@@ -97,6 +124,7 @@ class PostgresLauncherJpaAndJdbcIT {
             .jdbcUrl(POSTGRES.getJdbcUrl())
             .jdbcCredentials(POSTGRES.getUsername(), POSTGRES.getPassword())
             .jdbcDriver("org.postgresql.Driver")
+            .property("hibernate.default_schema", "fdp")
             .property("hibernate.hbm2ddl.auto", "validate")
             .createEntityManagerFactory();
 

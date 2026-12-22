@@ -218,6 +218,11 @@
         <version>${forwardmeasure-jpa.version}</version>
       </dependency>
       <dependency>
+        <groupId>com.forwardmeasure.jpa</groupId>
+        <artifactId>forwardmeasure-jpa-liquibase</artifactId>
+        <version>${forwardmeasure-jpa.version}</version>
+      </dependency>
+      <dependency>
         <groupId>jakarta.persistence</groupId>
         <artifactId>jakarta.persistence-api</artifactId>
         <version>${jakarta-persistence.version}</version>

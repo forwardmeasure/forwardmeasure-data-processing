@@ -26,8 +26,10 @@
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-jdbc</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-cep</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-runtime-flink</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-runtime-spark</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-operator</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-launcher-jpa</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-migrations</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-launcher</artifactId></dependency>
 
     <dependency><groupId>org.hibernate.orm</groupId><artifactId>hibernate-core</artifactId><scope>test</scope></dependency>

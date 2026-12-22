@@ -2,6 +2,7 @@ package com.forwardmeasure.dataprocessing.connectors.files;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -60,10 +61,13 @@ public final class FdpFileBindings {
           throw new SecurityException("Path escapes allowed root: " + rawPath);
         }
         String delimiter = cfg.path("delimiter").asText(",");
+        String charsetName = cfg.path("charset").asText("");
+        Charset charset =
+            charsetName.isBlank() ? StandardCharsets.UTF_8 : Charset.forName(charsetName);
         String splitRegex = java.util.regex.Pattern.quote(delimiter);
         List<String> lines;
         try {
-          lines = Files.readAllLines(resolved, StandardCharsets.UTF_8);
+          lines = Files.readAllLines(resolved, charset);
         } catch (IOException ex) {
           throw new IllegalArgumentException("Cannot read delimited file: " + resolved, ex);
         }

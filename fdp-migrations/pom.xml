@@ -20,6 +20,10 @@
       <artifactId>fdp-launcher-jpa</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.forwardmeasure.jpa</groupId>
+      <artifactId>forwardmeasure-jpa-liquibase</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.liquibase</groupId>
       <artifactId>liquibase-core</artifactId>
     </dependency>

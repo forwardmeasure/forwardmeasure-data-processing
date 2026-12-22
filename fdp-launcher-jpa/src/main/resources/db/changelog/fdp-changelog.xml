@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Licensed to the Apache Software Foundation (ASF) under one or more
+  contributor license agreements. See the NOTICE file distributed with
+  this work for additional information regarding copyright ownership.
+  The ASF licenses this file to You under the Apache License, Version 2.0
+  (the "License"); you may not use this file except in compliance with
+  the License. You may obtain a copy of the License at
+
+      https://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Applied into the dedicated fdp schema (or each tenant database's fdp schema when run via
+         forwardmeasure-jpa-liquibase's TenantSchemaMigrator). Matches PipelineRunEntity
+         (AuditedEntity<Long>, optimistic locking version, immutable SHA-256 spec_digest). -->
+    <changeSet id="fdp-001-create-pipeline-run" author="forwardmeasure" dbms="postgresql">
+        <comment>Pipeline run admission &amp; idempotency ledger with strict DB-level constraints.</comment>
+        <sql splitStatements="true"><![CDATA[
+            CREATE SEQUENCE pipeline_run_id_seq START WITH 1 INCREMENT BY 1;
+
+            CREATE TABLE pipeline_run (
+              id BIGINT NOT NULL PRIMARY KEY,
+              version BIGINT NOT NULL DEFAULT 0,
+              uuid UUID NOT NULL,
+              tenant_id VARCHAR(128) NOT NULL,
+              correlation_id VARCHAR(256) NOT NULL,
+              pipeline_name VARCHAR(256) NOT NULL,
+              execution_mode VARCHAR(32) NOT NULL,
+              spec_digest VARCHAR(64) NOT NULL,
+              state VARCHAR(32) NOT NULL,
+              message TEXT,
+              created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
+              CONSTRAINT uk_pipeline_run_uuid UNIQUE (uuid),
+              CONSTRAINT uk_pipeline_run_tenant_correlation UNIQUE (tenant_id, correlation_id),
+              CONSTRAINT chk_pipeline_run_execution_mode CHECK (execution_mode IN ('BOUNDED', 'CONTINUOUS')),
+              CONSTRAINT chk_pipeline_run_state CHECK (state IN ('ACCEPTED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED')),
+              CONSTRAINT chk_pipeline_run_spec_digest CHECK (spec_digest ~ '^[0-9a-f]{64}$')
+            );
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>
