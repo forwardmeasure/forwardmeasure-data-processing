@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.forwardmeasure</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>fdp-runtime-flink</artifactId>
+  <name>forwardmeasure-data-processing :: Runtime :: Flink 2.2</name>
+  <description>Single unified Flink 2.2 execution host for BOUNDED and CONTINUOUS pipelines compiled by apache-beam-yaml-java.</description>
+  <properties>
+    <fdp.convergence.fail>false</fdp.convergence.fail>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-planner</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-compiler</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.beam</groupId>
+      <artifactId>beam-runners-flink-2.2</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+  </dependencies>
+</project>

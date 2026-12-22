@@ -1,0 +1,247 @@
+openapi: 3.1.0
+info:
+  title: ForwardMeasure Data Processing API
+  version: "1.0.0"
+  description: >
+    Contract-first API for forwardmeasure-data-processing (FDS-NG). Models are generated as
+    immutable Java records via forwardmeasure-platform-api-contracts templates.
+
+paths:
+  /pipeline-runs:
+    post:
+      tags: [PipelineRuns]
+      operationId: createPipelineRun
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LaunchRequest"
+      responses:
+        "202":
+          description: Run accepted (or replayed idempotently)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunAccepted"
+        "400":
+          description: Invalid pipeline specification
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Correlation ID reused with a different request digest
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /pipeline-runs/{run_id}:
+    get:
+      tags: [PipelineRuns]
+      operationId: getPipelineRun
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current pipeline run status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunStatus"
+        "404":
+          description: Run not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /pipeline-runs/{run_id}/cancel:
+    post:
+      tags: [PipelineRuns]
+      operationId: cancelPipelineRun
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Cancellation requested
+        "404":
+          description: Run not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /pipelines/validate:
+    post:
+      tags: [PipelineRuns]
+      operationId: validatePipeline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PipelineSpec"
+      responses:
+        "200":
+          description: Pipeline spec valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationResult"
+        "400":
+          description: Invalid pipeline specification
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+components:
+  schemas:
+    Problem:
+      type: object
+      description: Shared ForwardMeasure RFC 9457 Problem Details (imported from forwardmeasure-platform-api-contracts).
+    ExecutionMode:
+      type: string
+      enum: [BOUNDED, CONTINUOUS]
+    DeliverySemantics:
+      type: string
+      enum: [AT_LEAST_ONCE, EXACTLY_ONCE]
+    RunState:
+      type: string
+      enum: [ACCEPTED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+    ErrorPolicy:
+      type: object
+      additionalProperties: false
+      required: [output, max_error_ratio, include_offending_value]
+      properties:
+        output:
+          type: string
+          minLength: 1
+        max_error_ratio:
+          type: number
+          format: double
+          minimum: 0.0
+          maximum: 1.0
+        include_offending_value:
+          type: boolean
+    PipelineSpec:
+      type: object
+      additionalProperties: false
+      required: [api_version, name, tenant_id, execution_mode, delivery, errors, parallelism, pipeline_yaml]
+      properties:
+        api_version:
+          type: string
+        name:
+          type: string
+          minLength: 1
+        tenant_id:
+          type: string
+          minLength: 1
+        execution_mode:
+          $ref: "#/components/schemas/ExecutionMode"
+        delivery:
+          $ref: "#/components/schemas/DeliverySemantics"
+        errors:
+          $ref: "#/components/schemas/ErrorPolicy"
+        parallelism:
+          type: integer
+          format: int32
+          minimum: 1
+        pipeline_yaml:
+          type: string
+          minLength: 1
+    LaunchRequest:
+      type: object
+      additionalProperties: false
+      required: [correlation_id, spec]
+      properties:
+        correlation_id:
+          type: string
+          minLength: 1
+        spec:
+          $ref: "#/components/schemas/PipelineSpec"
+    RunAccepted:
+      type: object
+      additionalProperties: false
+      required: [run_id, correlation_id, tenant_id, spec_digest, state, accepted_at, replayed]
+      properties:
+        run_id:
+          type: string
+        correlation_id:
+          type: string
+        tenant_id:
+          type: string
+        spec_digest:
+          type: string
+        state:
+          $ref: "#/components/schemas/RunState"
+        accepted_at:
+          type: string
+          format: date-time
+        replayed:
+          type: boolean
+    RunStatus:
+      type: object
+      additionalProperties: false
+      required: [run_id, correlation_id, tenant_id, pipeline_name, execution_mode, spec_digest, state, message, created_at, updated_at]
+      properties:
+        run_id:
+          type: string
+        correlation_id:
+          type: string
+        tenant_id:
+          type: string
+        pipeline_name:
+          type: string
+        execution_mode:
+          $ref: "#/components/schemas/ExecutionMode"
+        spec_digest:
+          type: string
+        state:
+          $ref: "#/components/schemas/RunState"
+        message:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ValidationResult:
+      type: object
+      additionalProperties: false
+      required: [spec_digest, execution_mode, backend, contains_cep]
+      properties:
+        spec_digest:
+          type: string
+        execution_mode:
+          $ref: "#/components/schemas/ExecutionMode"
+        backend:
+          type: string
+        contains_cep:
+          type: boolean
+    ErrorRecord:
+      type: object
+      additionalProperties: false
+      required: [stage, reason_code, timestamp]
+      properties:
+        stage:
+          type: string
+        reason_code:
+          type: string
+        field_path:
+          type: [string, "null"]
+        offending_value:
+          type: [string, "null"]
+        raw_record:
+          type: [string, "null"]
+        timestamp:
+          type: string
+          format: date-time

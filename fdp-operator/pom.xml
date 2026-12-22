@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.forwardmeasure</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>fdp-operator</artifactId>
+  <name>forwardmeasure-data-processing :: Operator (Kube-Native)</name>
+  <description>DataPipeline CRD (fdp.forwardmeasure.com/v1alpha1) and Java Operator SDK reconciler producing K8s Job (BOUNDED) or FlinkDeployment (CONTINUOUS) manifests.</description>
+  <properties>
+    <fdp.convergence.fail>false</fdp.convergence.fail>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-planner</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.javaoperatorsdk</groupId>
+      <artifactId>operator-framework</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+  </dependencies>
+</project>

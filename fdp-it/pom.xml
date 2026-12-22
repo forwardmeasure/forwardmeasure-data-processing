@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.github.forwardmeasure</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>fdp-it</artifactId>
+  <name>forwardmeasure-data-processing :: Integration Tests</name>
+  <description>Deep Testcontainers integration suite (zero Mockito, zero H2): Pulsar, PostgreSQL (Liquibase + Hibernate + AbstractAuditedEntityRepository + JdbcIO), Kafka opt-in, Flink 2.2.1, Flink CEP, and DataPipeline Operator.</description>
+  <properties>
+    <fdp.convergence.fail>false</fdp.convergence.fail>
+    <maven.install.skip>true</maven.install.skip>
+    <maven.deploy.skip>true</maven.deploy.skip>
+  </properties>
+  <dependencies>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-api</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-planner</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-compiler</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-files</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-pulsar</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-kafka</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-jdbc</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-cep</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-runtime-flink</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-operator</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-launcher-jpa</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-launcher</artifactId></dependency>
+
+    <dependency><groupId>org.hibernate.orm</groupId><artifactId>hibernate-core</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.liquibase</groupId><artifactId>liquibase-core</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.apache.flink</groupId><artifactId>flink-table-planner-loader</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.apache.flink</groupId><artifactId>flink-runtime-web</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-pulsar</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-kafka</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.hamcrest</groupId><artifactId>hamcrest</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-simple</artifactId><scope>test</scope></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <configuration>
+          <skipIfEmpty>true</skipIfEmpty>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
