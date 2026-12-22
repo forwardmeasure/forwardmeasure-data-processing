@@ -11,7 +11,7 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 - **Single version source of truth:** Zero version numbers in child POMs; all versions live in root `pom.xml`.
 - **Zero checked-in generated code.**
 
-## Modules (15 reactor projects)
+## Modules (20 reactor projects)
 
 | Module | Responsibility |
 |---|---|
@@ -19,15 +19,20 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 | `fdp-api` | Contract-first OpenAPI 3.1 generated immutable records + shared RFC 9457 `Problem` builders + `SecretRef` / `SpecDigest` |
 | `fdp-planner` | Pure-Java planner via `apache-beam-yaml-java` (`secret://` enforcement + CEP `within` / `max_states_per_key` guardrails) |
 | `fdp-compiler` | Beam compilation + `NormalizeFields` + `ValidateContract` structured DLQ routing |
-| `fdp-connectors-files` | `ReadDelimitedFile` (`duplicate_headers: first_wins` + path allowlist) wrapping `beam-yaml-bindings-files` |
-| `fdp-connectors-pulsar` | **Default backbone:** `ReadFromPulsar` (`PulsarIO`) & `WriteToPulsar` (`pulsar-client`) |
-| `fdp-connectors-kafka` | **Opt-in, isolated:** reuses `beam-yaml-bindings-kafka` (`KafkaIO`, zero Kafka Streams) |
-| `fdp-connectors-jdbc` | External user-configured JDBC source/sink (`JdbcIO`, requires `SecretRef`) |
+| `fdp-connectors` | Aggregator POM for isolated connector modules: |
+| `fdp-connectors/fdp-connectors-files` | `ReadDelimitedFile` (`duplicate_headers: first_wins` + path allowlist) wrapping `beam-yaml-bindings-files` |
+| `fdp-connectors/fdp-connectors-pulsar` | **Default backbone:** `ReadFromPulsar` (`PulsarIO` + `PulsarBoundedReadDoFn`) & `WriteToPulsar` (`pulsar-client`) |
+| `fdp-connectors/fdp-connectors-kafka` | **Opt-in, isolated:** reuses `beam-yaml-bindings-kafka` (`KafkaIO`, zero Kafka Streams) |
+| `fdp-connectors/fdp-connectors-jdbc` | External user-configured JDBC source/sink (`JdbcIO`, requires `SecretRef`) |
 | `fdp-cep` | Phase 2 native Flink 2.2 CEP: `MatchRecognizeSqlCompiler` (default) + `FlinkCepNfaCompiler` (`flink-cep`) |
 | `fdp-runtime-flink` | Single unified Flink 2.2.1 runner host for `BOUNDED` and `CONTINUOUS` modes |
 | `fdp-operator` | Kube-native `DataPipeline` CRD (`fdp.forwardmeasure.com/v1alpha1`) + Java Operator SDK `5.1.1` reconciler (`Job` / `FlinkDeployment`) |
 | `fdp-launcher-jpa` | `PipelineRunEntity`, `PipelineRunRepository` (`Criteria` + `PipelineRunEntity_`), Liquibase changelog |
-| `fdp-launcher` | Framework-neutral `PipelineLaunchService` + AuthZEN (`DataProcessingAuthorizationAction`) + JAX-RS `PipelineRunResource` (Quarkus/Spring/Micronaut ready) |
+| `fdp-launcher` | Framework-neutral `PipelineLaunchService` + AuthZEN (`DataProcessingAuthorizationAction`) + JAX-RS `PipelineRunResource` |
+| `fdp-framework-bindings` | Aggregator POM for thin multi-framework DI/CDI bindings (§20): |
+| `fdp-framework-bindings/quarkus` | `fdp-launcher-quarkus-bindings` (`@ApplicationScoped` CDI producers + `forwardmeasure-platform-quarkus-security`) |
+| `fdp-framework-bindings/spring` | `fdp-launcher-spring-bindings` (`@Configuration` + `@ComponentScan` + `forwardmeasure-platform-spring-security`) |
+| `fdp-framework-bindings/micronaut` | `fdp-launcher-micronaut-bindings` (`@Factory` + `@Introspected`/`@SerdeImport` + `MicronautPipelineRunResource` + compile-time processors) |
 | `fdp-it` | Deep Testcontainers ITs (Pulsar, PostgreSQL + Liquibase + Hibernate, Kafka opt-in, Flink 2.2, CEP, Operator) |
 
 ## Quickstart

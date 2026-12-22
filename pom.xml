@@ -76,15 +76,13 @@
     <module>fdp-api</module>
     <module>fdp-planner</module>
     <module>fdp-compiler</module>
-    <module>fdp-connectors-files</module>
-    <module>fdp-connectors-pulsar</module>
-    <module>fdp-connectors-kafka</module>
-    <module>fdp-connectors-jdbc</module>
+    <module>fdp-connectors</module>
     <module>fdp-cep</module>
     <module>fdp-runtime-flink</module>
     <module>fdp-operator</module>
     <module>fdp-launcher-jpa</module>
     <module>fdp-launcher</module>
+    <module>fdp-framework-bindings</module>
     <module>fdp-it</module>
   </modules>
 
@@ -151,11 +149,41 @@
         <artifactId>fdp-launcher</artifactId>
         <version>${revision}</version>
       </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-launcher-quarkus-bindings</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-launcher-spring-bindings</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-launcher-micronaut-bindings</artifactId>
+        <version>${revision}</version>
+      </dependency>
 
       <!-- ForwardMeasure Platform & JPA conventions -->
       <dependency>
         <groupId>com.forwardmeasure.platform</groupId>
         <artifactId>forwardmeasure-platform-api-contracts</artifactId>
+        <version>${forwardmeasure-platform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.platform</groupId>
+        <artifactId>forwardmeasure-platform-quarkus-security</artifactId>
+        <version>${forwardmeasure-platform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.platform</groupId>
+        <artifactId>forwardmeasure-platform-spring-security</artifactId>
+        <version>${forwardmeasure-platform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.platform</groupId>
+        <artifactId>forwardmeasure-platform-micronaut-http</artifactId>
         <version>${forwardmeasure-platform.version}</version>
       </dependency>
       <dependency>

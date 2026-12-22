@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.forwardmeasure</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>fdp-framework-bindings</artifactId>
+  <packaging>pom</packaging>
+
+  <name>forwardmeasure-data-processing :: Framework Bindings</name>
+  <description>Multi-framework DI/CDI wiring (Quarkus, Spring, Micronaut) over the unmodified fdp-launcher JAX-RS API (technical-vision §20).</description>
+
+  <modules>
+    <module>quarkus</module>
+    <module>spring</module>
+    <module>micronaut</module>
+  </modules>
+</project>

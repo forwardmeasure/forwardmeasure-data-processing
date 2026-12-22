@@ -5,14 +5,14 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>io.github.forwardmeasure</groupId>
-    <artifactId>fdp-parent</artifactId>
+    <artifactId>fdp-connectors</artifactId>
     <version>${revision}</version>
+    <relativePath>../pom.xml</relativePath>
   </parent>
-  <artifactId>fdp-connectors-pulsar</artifactId>
-  <name>forwardmeasure-data-processing :: Connectors :: Pulsar</name>
-  <description>Default event-backbone bindings backed directly by Apache Beam PulsarIO (beam-sdks-java-io-pulsar).</description>
+  <artifactId>fdp-connectors-jdbc</artifactId>
+  <name>forwardmeasure-data-processing :: Connectors :: JDBC</name>
+  <description>External user-configured JDBC source/sink bindings backed by Beam JdbcIO with SecretResolver credential hygiene.</description>
   <properties>
-    <!-- Upstream beam-sdks-java-io-pulsar carries transitive skew; bannedDependencies remains strict. -->
     <fdp.convergence.fail>false</fdp.convergence.fail>
   </properties>
   <dependencies>
@@ -30,20 +30,12 @@
     </dependency>
     <dependency>
       <groupId>org.apache.beam</groupId>
-      <artifactId>beam-sdks-java-io-pulsar</artifactId>
+      <artifactId>beam-sdks-java-io-jdbc</artifactId>
     </dependency>
     <dependency>
-      <groupId>org.apache.pulsar</groupId>
-      <artifactId>pulsar-client</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.pulsar</groupId>
-      <artifactId>pulsar-client-admin</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter</artifactId>
-      <scope>test</scope>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
     </dependency>
   </dependencies>
 </project>

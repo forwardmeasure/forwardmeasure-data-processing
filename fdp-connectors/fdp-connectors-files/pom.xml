@@ -5,8 +5,9 @@
   <modelVersion>4.0.0</modelVersion>
   <parent>
     <groupId>io.github.forwardmeasure</groupId>
-    <artifactId>fdp-parent</artifactId>
+    <artifactId>fdp-connectors</artifactId>
     <version>${revision}</version>
+    <relativePath>../pom.xml</relativePath>
   </parent>
   <artifactId>fdp-connectors-files</artifactId>
   <name>forwardmeasure-data-processing :: Connectors :: Files</name>
