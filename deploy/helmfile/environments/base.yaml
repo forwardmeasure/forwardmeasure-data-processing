@@ -2,7 +2,7 @@
 # Contains zero cloud-provider assumptions: works directly with deployed PostgreSQL,
 # CloudNativePG, AWS RDS, Azure Database for PostgreSQL, or GCP Cloud SQL.
 
-namespace: data-processing
+namespace: forwardmeasure-data-processing
 
 # The published chart (helm-charts/publish_charts.sh). 0.1.2 is the first release that passes the
 # launcher its dispatch settings (FDP_DISPATCH_*) and the standalone migrations Job its
@@ -29,7 +29,7 @@ kafka:
 
 # Direct PostgreSQL connection (no proxy sidecar by default).
 database:
-  jdbcUrl: jdbc:postgresql://postgresql.data-processing.svc.cluster.local:5432/fdp
+  jdbcUrl: jdbc:postgresql://postgresql.forwardmeasure-data-processing.svc.cluster.local:5432/fdp
   existingSecret: fdp-database-credentials
   usernameKey: username
   passwordKey: password
