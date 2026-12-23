@@ -8,6 +8,11 @@
 
 fullnameOverride: fdp
 
+# FDP's images are private on Docker Hub: the operator and launcher pull with the platform's pull
+# secret, which platform-secrets delivers into this namespace (docker-io-credentials).
+imagePullSecrets:
+  - name: {{ .Values.platform.secrets.imagePull | quote }}
+
 image:
   repository: {{ .Values.imageVersions.operator.repository | quote }}
   tag: {{ .Values.imageVersions.operator.tag | quote }}

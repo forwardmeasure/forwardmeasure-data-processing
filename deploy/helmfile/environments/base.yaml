@@ -6,13 +6,14 @@ namespace: forwardmeasure-data-processing
 
 # The published chart (helm-charts/publish_charts.sh). 0.1.2 is the first release that passes the
 # launcher its dispatch settings (FDP_DISPATCH_*) and the standalone migrations Job its
-# administrator credentials. mode: local renders the helm-charts working tree instead, for chart
+# administrator credentials; 0.1.3 gives the runner ServiceAccount (Flink and Spark pods) the pull
+# secret. mode: local renders the helm-charts working tree instead, for chart
 # development only.
 chartSource:
   mode: repository
   localPath: ../../../../helm-charts/charts/forwardmeasure-data-processing-helm-chart/helm-chart-sources
   repositoryChart: forwardmeasure/forwardmeasure-data-processing
-  version: "0.1.2"
+  version: "0.1.3"
 
 # Selects the launcher binding image (quarkus | spring | micronaut).
 framework: quarkus
