@@ -29,8 +29,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.pulsar.PulsarContainer;
 
 /**
- * Default backbone integration test: real Testcontainers Apache Pulsar + Apache Flink 2.2.1 running
- * a compiled Beam YAML {@code ReadFromPulsar -> Filter -> WriteToPulsar} pipeline.
+ * Default backbone integration test: real Testcontainers Apache Pulsar + Apache Flink 2.2.1
+ * chaining <b>two</b> compiled Beam YAML pipelines ({@code in -> mid -> out}) proving keyed
+ * metadata and raw payloads (including {@code =}, Unicode, and duplicate legitimate events) survive
+ * multiple hops without {@code key=value} double-encoding corruption.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class PulsarFlinkIT {
@@ -39,21 +41,24 @@ class PulsarFlinkIT {
   static final PulsarContainer PULSAR = new PulsarContainer("apachepulsar/pulsar:4.0.1");
 
   @Test
-  void transformsEventsBetweenRealPulsarTopicsOnFlink22() throws Exception {
+  void chainsTwoFdpPipelinesBetweenRealPulsarTopicsPreservingKeysAndRawPayloads() throws Exception {
     String suffix = UUID.randomUUID().toString();
     String inTopic = "persistent://public/default/fdp-in-" + suffix;
+    String midTopic = "persistent://public/default/fdp-mid-" + suffix;
     String outTopic = "persistent://public/default/fdp-out-" + suffix;
     String serviceUrl = PULSAR.getPulsarBrokerUrl();
 
     try (PulsarClient client = PulsarClient.builder().serviceUrl(serviceUrl).build();
         Producer<byte[]> producer = client.newProducer().topic(inTopic).create()) {
-      for (String msg : List.of("001=GB", "002=CA", "003=FR", "002=CA")) {
-        producer.send(msg.getBytes(StandardCharsets.UTF_8));
-      }
+      producer.newMessage().key("001").value("GB".getBytes(StandardCharsets.UTF_8)).send();
+      producer.newMessage().key("002").value("CA=José".getBytes(StandardCharsets.UTF_8)).send();
+      producer.newMessage().key("003").value("FR".getBytes(StandardCharsets.UTF_8)).send();
+      producer.newMessage().key("002").value("CA=José".getBytes(StandardCharsets.UTF_8)).send();
       producer.flush();
     }
 
-    String yaml = """
+    String stage1Yaml =
+        """
         pipeline:
           transforms:
             - type: ReadFromPulsar
@@ -64,32 +69,57 @@ class PulsarFlinkIT {
                 max_num_records: 4
                 polling_timeout_ms: 2000
             - type: Filter
-              name: KeepCommonwealth
+              name: KeepTarget
               input: Ingest
               config:
-                keep: "value == 'GB' || value == 'CA'"
+                keep: "value == 'GB' || value == 'CA=José'"
             - type: WriteToPulsar
               name: Publish
-              input: KeepCommonwealth
+              input: KeepTarget
               config:
                 service_url: "%s"
                 topic: "%s"
-        """.formatted(serviceUrl, inTopic, serviceUrl, outTopic);
+        """
+            .formatted(serviceUrl, inTopic, serviceUrl, midTopic);
 
-    PipelineSpec spec =
-        new PipelineSpec(
-            FdpPlanner.API_VERSION,
-            "pulsar-filter",
-            "tenant-a",
-            ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
-            new ErrorPolicy("dlq", 0.0, true),
-            1,
-            yaml);
+    // Stage 2 reads Stage 1's output with the EXACT same filter — would fail if key=value corrupted body
+    String stage2Yaml =
+        """
+        pipeline:
+          transforms:
+            - type: ReadFromPulsar
+              name: Ingest2
+              config:
+                service_url: "%s"
+                topic: "%s"
+                max_num_records: 3
+                polling_timeout_ms: 2000
+            - type: Filter
+              name: KeepTarget2
+              input: Ingest2
+              config:
+                keep: "value == 'GB' || value == 'CA=José'"
+            - type: WriteToPulsar
+              name: Publish2
+              input: KeepTarget2
+              config:
+                service_url: "%s"
+                topic: "%s"
+        """
+            .formatted(serviceUrl, midTopic, serviceUrl, outTopic);
 
-    FdpExecutionPlan plan = new FdpPlanner().plan(spec);
-    PipelineResult res = FdpFlinkRuntime.run(plan, FdpPulsarBindings.all(), "[local]", 5_000L);
-    assertEquals(PipelineResult.State.DONE, res.waitUntilFinish());
+    FdpPlanner planner = new FdpPlanner();
+    PipelineSpec spec1 = spec("pulsar-hop-1", stage1Yaml);
+    PipelineSpec spec2 = spec("pulsar-hop-2", stage2Yaml);
+    FdpExecutionPlan plan1 = planner.plan(spec1);
+    FdpExecutionPlan plan2 = planner.plan(spec2);
+
+    assertEquals(
+        PipelineResult.State.DONE,
+        FdpFlinkRuntime.run(plan1, FdpPulsarBindings.all(), "[local]", 5_000L).waitUntilFinish());
+    assertEquals(
+        PipelineResult.State.DONE,
+        FdpFlinkRuntime.run(plan2, FdpPulsarBindings.all(), "[local]", 5_000L).waitUntilFinish());
 
     List<String> received = new ArrayList<>();
     try (PulsarClient client = PulsarClient.builder().serviceUrl(serviceUrl).build();
@@ -106,13 +136,29 @@ class PulsarFlinkIT {
           .pollInterval(Duration.ofMillis(200))
           .untilAsserted(
               () -> {
-                Message<byte[]> msg = consumer.receive(150, java.util.concurrent.TimeUnit.MILLISECONDS);
+                Message<byte[]> msg =
+                    consumer.receive(150, java.util.concurrent.TimeUnit.MILLISECONDS);
                 if (msg != null) {
-                  received.add(new String(msg.getValue(), StandardCharsets.UTF_8));
+                  received.add(
+                      msg.getKey() + "|" + new String(msg.getValue(), StandardCharsets.UTF_8));
                   consumer.acknowledge(msg);
                 }
-                assertEquals(List.of("001=GB", "002=CA", "002=CA"), received.stream().sorted().toList());
+                assertEquals(
+                    List.of("001|GB", "002|CA=José", "002|CA=José"),
+                    received.stream().sorted().toList());
               });
     }
+  }
+
+  private static PipelineSpec spec(String name, String yaml) {
+    return new PipelineSpec(
+        FdpPlanner.API_VERSION,
+        name,
+        "tenant-a",
+        ExecutionMode.BOUNDED,
+        DeliverySemantics.AT_LEAST_ONCE,
+        new ErrorPolicy("dlq", 0.0, true),
+        1,
+        yaml);
   }
 }

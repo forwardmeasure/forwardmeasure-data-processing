@@ -12,8 +12,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
+import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.stream.StreamResult;
@@ -40,6 +43,17 @@ import net.thisptr.jackson.jq.Versions;
  */
 public record PayloadTransformStep(String type, String program, String delimiter)
     implements Serializable {
+
+  private static final ObjectMapper SHARED_MAPPER = new ObjectMapper();
+  private static final Scope JQ_ROOT_SCOPE = initJqScope();
+  private static final ConcurrentMap<String, JsonQuery> JQ_CACHE = new ConcurrentHashMap<>();
+  private static final ConcurrentMap<String, Templates> XSLT_CACHE = new ConcurrentHashMap<>();
+
+  private static Scope initJqScope() {
+    Scope root = Scope.newEmptyScope();
+    BuiltinFunctionLoader.getInstance().loadFunctions(Versions.JQ_1_7, root);
+    return root;
+  }
 
   public PayloadTransformStep(String type, String program) {
     this(type, program, ",");
@@ -163,13 +177,20 @@ public record PayloadTransformStep(String type, String program, String delimiter
 
   private List<String> applyJq(String payload, boolean expandArrays) {
     try {
-      ObjectMapper mapper = new ObjectMapper();
-      JsonNode input = mapper.readTree(payload);
-      Scope root = Scope.newEmptyScope();
-      BuiltinFunctionLoader.getInstance().loadFunctions(Versions.JQ_1_7, root);
-      JsonQuery query = JsonQuery.compile(program, Versions.JQ_1_7);
+      JsonNode input = SHARED_MAPPER.readTree(payload);
+      JsonQuery query =
+          JQ_CACHE.computeIfAbsent(
+              program,
+              p -> {
+                try {
+                  return JsonQuery.compile(p, Versions.JQ_1_7);
+                } catch (Exception ex) {
+                  throw new IllegalArgumentException("Invalid jq expression: " + ex.getMessage(), ex);
+                }
+              });
+      Scope child = Scope.newChildScope(JQ_ROOT_SCOPE);
       List<JsonNode> results = new ArrayList<>();
-      query.apply(root, input, results::add);
+      query.apply(child, input, results::add);
       if (results.isEmpty()) {
         return List.of();
       }
@@ -178,17 +199,17 @@ public record PayloadTransformStep(String type, String program, String delimiter
         for (JsonNode res : results) {
           if (res.isArray()) {
             for (JsonNode el : res) {
-              out.add(mapper.writeValueAsString(el));
+              out.add(SHARED_MAPPER.writeValueAsString(el));
             }
           } else {
-            out.add(mapper.writeValueAsString(res));
+            out.add(SHARED_MAPPER.writeValueAsString(res));
           }
         }
         return out;
       }
       return results.size() == 1
-          ? List.of(mapper.writeValueAsString(results.get(0)))
-          : List.of(mapper.writeValueAsString(results));
+          ? List.of(SHARED_MAPPER.writeValueAsString(results.get(0)))
+          : List.of(SHARED_MAPPER.writeValueAsString(results));
     } catch (RuntimeException ex) {
       throw ex;
     } catch (Exception ex) {
@@ -198,12 +219,24 @@ public record PayloadTransformStep(String type, String program, String delimiter
 
   private String applyXslt(String payload) {
     try {
-      Transformer transformer =
-          secureSaxonFactory().newTransformer(new StreamSource(new StringReader(program)));
+      Templates templates =
+          XSLT_CACHE.computeIfAbsent(
+              program,
+              p -> {
+                try {
+                  return secureSaxonFactory().newTemplates(new StreamSource(new StringReader(p)));
+                } catch (Exception ex) {
+                  throw new IllegalArgumentException(
+                      "Invalid XSLT stylesheet: " + ex.getMessage(), ex);
+                }
+              });
+      Transformer transformer = templates.newTransformer();
       StringWriter writer = new StringWriter();
       transformer.transform(
           new StreamSource(new StringReader(payload)), new StreamResult(writer));
       return writer.toString();
+    } catch (RuntimeException ex) {
+      throw ex;
     } catch (Exception ex) {
       throw new IllegalArgumentException("XSLT transform failed: " + ex.getMessage(), ex);
     }
@@ -271,7 +304,13 @@ public record PayloadTransformStep(String type, String program, String delimiter
     List<String> out = new ArrayList<>();
     for (String line : lines) {
       if (!line.isBlank()) {
-        out.add(line.trim());
+        String trimmed = line.trim();
+        try {
+          SHARED_MAPPER.readTree(trimmed);
+        } catch (Exception ex) {
+          throw new IllegalArgumentException("Invalid JSONL line: " + ex.getMessage(), ex);
+        }
+        out.add(trimmed);
       }
     }
     if (expandArrays) {

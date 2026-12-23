@@ -137,7 +137,8 @@ public final class FdpJdbcBindings {
       int cols = meta.getColumnCount();
       Row.Builder rb = Row.withSchema(outSchema);
       for (int i = 0; i < outSchema.getFieldCount(); i++) {
-        String fieldName = outSchema.getField(i).getName();
+        Schema.Field field = outSchema.getField(i);
+        String fieldName = field.getName();
         Object value = null;
         for (int c = 1; c <= cols; c++) {
           if (meta.getColumnLabel(c).equalsIgnoreCase(fieldName)) {
@@ -145,9 +146,35 @@ public final class FdpJdbcBindings {
             break;
           }
         }
-        rb.addValue(value == null ? "" : value.toString());
+        if (value == null) {
+          rb.addValue(field.getType().getNullable() ? null : defaultFor(field.getType()));
+        } else {
+          rb.addValue(coerce(value, field.getType()));
+        }
       }
       return rb.build();
+    }
+
+    private static Object defaultFor(Schema.FieldType type) {
+      return switch (type.getTypeName()) {
+        case INT64 -> 0L;
+        case INT32 -> 0;
+        case DOUBLE -> 0.0d;
+        case BOOLEAN -> false;
+        default -> "";
+      };
+    }
+
+    private static Object coerce(Object value, Schema.FieldType type) {
+      return switch (type.getTypeName()) {
+        case INT64 -> value instanceof Number n ? n.longValue() : Long.parseLong(value.toString());
+        case INT32 -> value instanceof Number n ? n.intValue() : Integer.parseInt(value.toString());
+        case DOUBLE ->
+            value instanceof Number n ? n.doubleValue() : Double.parseDouble(value.toString());
+        case BOOLEAN ->
+            value instanceof Boolean b ? b : Boolean.parseBoolean(value.toString());
+        default -> value.toString();
+      };
     }
   }
 

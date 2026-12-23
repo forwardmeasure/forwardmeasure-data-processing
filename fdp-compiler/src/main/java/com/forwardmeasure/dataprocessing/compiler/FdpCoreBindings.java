@@ -78,7 +78,23 @@ public final class FdpCoreBindings {
         node.config()
             .path("rules")
             .properties()
-            .forEach(e -> rules.put(e.getKey(), e.getValue().asText("").trim().toLowerCase(Locale.ROOT)));
+            .forEach(
+                e -> {
+                  String rawRule = e.getValue().asText("").trim();
+                  String check = rawRule.toLowerCase(Locale.ROOT);
+                  if (!"trim".equals(check)
+                      && !"upper".equals(check)
+                      && !"lower".equals(check)
+                      && !check.startsWith("default_if_blank:")) {
+                    throw new IllegalArgumentException(
+                        "Unsupported normalize rule '"
+                            + rawRule
+                            + "' at "
+                            + node.nodeId()
+                            + " (supported: trim, upper, lower, default_if_blank:<value>)");
+                  }
+                  rules.put(e.getKey(), rawRule);
+                });
         PCollection<Row> out =
             in.apply(node.beamLabel(), ParDo.of(new NormalizeDoFn(rules)))
                 .setRowSchema(in.getSchema());
@@ -229,7 +245,10 @@ public final class FdpCoreBindings {
         PCollection<Row> in = inputs.values().iterator().next();
         JsonNode cfg = node.config();
         String schemaJson = resolveValidationSchema(cfg, schemaResolver, node.nodeId());
+        // Fail fast at compile time if schema document itself is invalid
+        JsonSchemaValidatorSupport.compileOrThrow(schemaJson);
         String payloadField = cfg.path("payload_field").asText("");
+        boolean includeOffending = cfg.path("include_offending_value").asBoolean(true);
         String errPort = node.declaredErrorOutput();
 
         if (errPort == null) {
@@ -251,7 +270,13 @@ public final class FdpCoreBindings {
                 node.beamLabel(),
                 ParDo.of(
                         new ValidateJsonSchemaDoFn(
-                            node.nodeId(), schemaJson, payloadField, mainTag, errTag, errSchema))
+                            node.nodeId(),
+                            schemaJson,
+                            payloadField,
+                            includeOffending,
+                            mainTag,
+                            errTag,
+                            errSchema))
                     .withOutputTags(mainTag, TupleTagList.of(errTag)));
         Map<String, PCollection<Row>> result = new LinkedHashMap<>();
         result.put("main", tuple.get(mainTag).setRowSchema(in.getSchema()));
@@ -307,16 +332,35 @@ public final class FdpCoreBindings {
       if (val.isMissingNode() || val.isNull()) {
         if ("payload".equals(field.getName())) {
           rb.addValue(payload);
+        } else if (field.getType().getNullable()) {
+          rb.addValue(null);
         } else {
-          rb.addValue(field.getType().getNullable() ? null : "");
+          throw new IllegalArgumentException(
+              "Missing required non-nullable field '" + field.getName() + "'");
         }
       } else {
         rb.addValue(
             switch (field.getType().getTypeName()) {
-              case INT64 -> val.asLong();
-              case INT32 -> val.asInt();
-              case DOUBLE -> val.asDouble();
-              case BOOLEAN -> val.asBoolean();
+              case INT64 -> {
+                if (val.isIntegralNumber()) yield val.longValue();
+                yield Long.parseLong(val.asText().trim());
+              }
+              case INT32 -> {
+                if (val.isIntegralNumber()) yield val.intValue();
+                yield Integer.parseInt(val.asText().trim());
+              }
+              case DOUBLE -> {
+                if (val.isNumber()) yield val.doubleValue();
+                yield Double.parseDouble(val.asText().trim());
+              }
+              case BOOLEAN -> {
+                if (val.isBoolean()) yield val.booleanValue();
+                String text = val.asText().trim().toLowerCase(Locale.ROOT);
+                if ("true".equals(text)) yield true;
+                if ("false".equals(text)) yield false;
+                throw new IllegalArgumentException(
+                    "Invalid boolean for field '" + field.getName() + "': " + val.asText());
+              }
               default -> val.isTextual() ? val.asText() : val.toString();
             });
       }
@@ -386,14 +430,19 @@ public final class FdpCoreBindings {
   }
 
   private static Row buildErrorRow(Row row, Schema errSchema, String detail) {
+    return buildErrorRow(row, errSchema, detail, true);
+  }
+
+  private static Row buildErrorRow(
+      Row row, Schema errSchema, String detail, boolean includeOffending) {
     Row.Builder err = Row.withSchema(errSchema);
     for (Schema.Field field : errSchema.getFields()) {
       if ("error_message".equals(field.getName())
           || "error".equals(field.getName())
           || "reason".equals(field.getName())) {
         err.addValue(detail);
-      } else if ("failed_record".equals(field.getName())) {
-        err.addValue(row.toString());
+      } else if ("failed_record".equals(field.getName()) || "raw_record".equals(field.getName())) {
+        err.addValue(includeOffending ? row.toString() : null);
       } else if (row.getSchema().hasField(field.getName())) {
         err.addValue(row.getValue(field.getName()));
       } else {
@@ -487,20 +536,22 @@ public final class FdpCoreBindings {
       try {
         String input = rowToPayload(row, payloadField, mapper);
         List<String> results = PayloadTransformStep.applyAllExpanding(input, steps, expandArrays);
+        // Convert ALL expanded rows before emitting any so failures never emit partial output
+        List<Row> converted = new ArrayList<>(results.size());
         for (String item : results) {
-          out.get(mainTag).output(payloadToRow(item, outSchema, mapper));
+          converted.add(payloadToRow(item, outSchema, mapper));
+        }
+        for (Row r : converted) {
+          out.get(mainTag).output(r);
         }
       } catch (Exception ex) {
         String msg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-        String detail =
-            "{\"stage\":\""
-                + stage
-                + "\",\"reason_code\":\"PAYLOAD_TRANSFORM_FAILED\",\"message\":\""
-                + msg.replace("\"", "'")
-                + "\",\"timestamp\":\""
-                + Instant.now()
-                + "\"}";
-        out.get(errTag).output(buildErrorRow(row, errSchema, detail));
+        var node = mapper.createObjectNode();
+        node.put("stage", stage);
+        node.put("reason_code", "PAYLOAD_TRANSFORM_FAILED");
+        node.put("message", msg);
+        node.put("timestamp", Instant.now().toString());
+        out.get(errTag).output(buildErrorRow(row, errSchema, node.toString()));
       }
     }
   }
@@ -540,22 +591,26 @@ public final class FdpCoreBindings {
     private final String stage;
     private final String schemaJson;
     private final String payloadField;
+    private final boolean includeOffending;
     private final TupleTag<Row> mainTag;
     private final TupleTag<Row> errTag;
     private final Schema errSchema;
 
     private transient ObjectMapper mapper;
+    private transient JsonSchemaValidatorSupport.CompiledValidator validator;
 
     ValidateJsonSchemaDoFn(
         String stage,
         String schemaJson,
         String payloadField,
+        boolean includeOffending,
         TupleTag<Row> mainTag,
         TupleTag<Row> errTag,
         Schema errSchema) {
       this.stage = stage;
       this.schemaJson = schemaJson;
       this.payloadField = payloadField;
+      this.includeOffending = includeOffending;
       this.mainTag = mainTag;
       this.errTag = errTag;
       this.errSchema = errSchema;
@@ -564,28 +619,31 @@ public final class FdpCoreBindings {
     @Setup
     public void setup() {
       this.mapper = new ObjectMapper();
+      this.validator = JsonSchemaValidatorSupport.compileOrThrow(schemaJson);
     }
 
     @ProcessElement
     public void process(@Element Row row, MultiOutputReceiver out) {
       try {
         String payload = rowToPayload(row, payloadField, mapper);
-        List<String> violations = JsonSchemaValidatorSupport.validate(schemaJson, payload);
+        List<String> violations = validator.validate(payload);
         if (violations.isEmpty()) {
           out.get(mainTag).output(row);
           return;
         }
-        String detail =
-            "{\"stage\":\""
-                + stage
-                + "\",\"reason_code\":\"JSON_SCHEMA_INVALID\",\"violations\":"
-                + mapper.writeValueAsString(violations)
-                + ",\"timestamp\":\""
-                + Instant.now()
-                + "\"}";
-        out.get(errTag).output(buildErrorRow(row, errSchema, detail));
+        var node = mapper.createObjectNode();
+        node.put("stage", stage);
+        node.put("reason_code", "JSON_SCHEMA_INVALID");
+        node.set("violations", mapper.valueToTree(violations));
+        node.put("timestamp", Instant.now().toString());
+        out.get(errTag).output(buildErrorRow(row, errSchema, node.toString(), includeOffending));
       } catch (Exception ex) {
-        out.get(errTag).output(buildErrorRow(row, errSchema, ex.getMessage()));
+        var node = mapper.createObjectNode();
+        node.put("stage", stage);
+        node.put("reason_code", "SCHEMA_VALIDATION_ERROR");
+        node.put("message", ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+        node.put("timestamp", Instant.now().toString());
+        out.get(errTag).output(buildErrorRow(row, errSchema, node.toString(), includeOffending));
       }
     }
   }
@@ -629,14 +687,22 @@ public final class FdpCoreBindings {
       for (Schema.Field field : schema.getFields()) {
         Object val = row.getValue(field.getName());
         String rule = rules.get(field.getName());
-        if (rule != null && val instanceof String s) {
-          val =
-              switch (rule) {
-                case "trim" -> s.trim();
-                case "upper" -> s.trim().toUpperCase(Locale.ROOT);
-                case "lower" -> s.trim().toLowerCase(Locale.ROOT);
-                default -> throw new IllegalArgumentException("Unsupported normalize rule: " + rule);
-              };
+        if (rule != null) {
+          String lower = rule.toLowerCase(Locale.ROOT);
+          if (lower.startsWith("default_if_blank:")) {
+            if (val == null || val.toString().isBlank()) {
+              val = rule.substring("default_if_blank:".length());
+            }
+          } else if (val instanceof String s) {
+            val =
+                switch (lower) {
+                  case "trim" -> s.trim();
+                  case "upper" -> s.trim().toUpperCase(Locale.ROOT);
+                  case "lower" -> s.trim().toLowerCase(Locale.ROOT);
+                  default ->
+                      throw new IllegalArgumentException("Unsupported normalize rule: " + rule);
+                };
+          }
         }
         builder.addValue(val);
       }
@@ -714,33 +780,16 @@ public final class FdpCoreBindings {
         return;
       }
       String[] parts = violation.split("\\|", 3);
-      String detail =
-          "{\"stage\":\""
-              + stage
-              + "\",\"reason_code\":\""
-              + parts[1]
-              + "\",\"field_path\":\""
-              + parts[0]
-              + "\""
-              + (includeOffending ? ",\"offending_value\":\"" + parts[2].replace("\"", "'") + "\"" : "")
-              + ",\"timestamp\":\""
-              + Instant.now()
-              + "\"}";
-      Row.Builder err = Row.withSchema(errSchema);
-      for (Schema.Field field : errSchema.getFields()) {
-        if ("error_message".equals(field.getName())
-            || "error".equals(field.getName())
-            || "reason".equals(field.getName())) {
-          err.addValue(detail);
-        } else if ("failed_record".equals(field.getName())) {
-          err.addValue(row.toString());
-        } else if (row.getSchema().hasField(field.getName())) {
-          err.addValue(row.getValue(field.getName()));
-        } else {
-          err.addValue(null);
-        }
+      ObjectMapper mapper = new ObjectMapper();
+      var node = mapper.createObjectNode();
+      node.put("stage", stage);
+      node.put("reason_code", parts[1]);
+      node.put("field_path", parts[0]);
+      if (includeOffending) {
+        node.put("offending_value", parts[2]);
       }
-      out.get(errTag).output(err.build());
+      node.put("timestamp", Instant.now().toString());
+      out.get(errTag).output(buildErrorRow(row, errSchema, node.toString(), includeOffending));
     }
   }
 }

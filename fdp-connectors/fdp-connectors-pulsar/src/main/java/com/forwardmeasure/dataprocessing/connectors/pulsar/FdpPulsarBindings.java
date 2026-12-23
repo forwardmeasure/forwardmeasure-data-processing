@@ -184,14 +184,7 @@ public final class FdpPulsarBindings {
   private static Row toRow(Schema outSchema, String msgKey, byte[] payload) {
     String text = payload == null ? "" : new String(payload, StandardCharsets.UTF_8);
     if (outSchema.hasField("key") && outSchema.hasField("value")) {
-      String key = msgKey;
-      String value = text;
-      if (key == null || key.isEmpty()) {
-        int sep = text.indexOf('=');
-        key = sep >= 0 ? text.substring(0, sep) : "";
-        value = sep >= 0 ? text.substring(sep + 1) : text;
-      }
-      return Row.withSchema(outSchema).addValues(key, value).build();
+      return Row.withSchema(outSchema).addValues(msgKey == null ? "" : msgKey, text).build();
     }
     return Row.withSchema(outSchema).addValues(text).build();
   }
@@ -233,8 +226,8 @@ public final class FdpPulsarBindings {
       if (row.getSchema().hasField("key") && row.getSchema().hasField("value")) {
         Object k = row.getValue("key");
         Object v = row.getValue("value");
-        key = k == null ? "" : k.toString();
-        payload = key + "=" + (v == null ? "" : v.toString());
+        key = k == null ? null : k.toString();
+        payload = v == null ? "" : v.toString();
       } else if (row.getSchema().hasField("value")) {
         Object v = row.getValue("value");
         payload = v == null ? "" : v.toString();

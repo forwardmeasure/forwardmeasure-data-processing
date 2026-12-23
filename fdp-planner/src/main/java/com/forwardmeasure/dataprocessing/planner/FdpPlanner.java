@@ -189,24 +189,61 @@ public final class FdpPlanner {
     }
   }
 
+  private static final java.util.regex.Pattern INLINE_URI_SECRET =
+      java.util.regex.Pattern.compile(
+          "(?i)[?&](password|token|secret|api_key|accessKey|secretKey|client_secret)=([^&]+)");
+
   private static void enforceNoInlineSecrets(String nodeId, JsonNode config) {
-    if (config == null || !config.isObject()) {
+    if (config == null) {
+      return;
+    }
+    if (config.isArray()) {
+      for (int i = 0; i < config.size(); i++) {
+        enforceNoInlineSecrets(nodeId + "[" + i + "]", config.get(i));
+      }
+      return;
+    }
+    if (!config.isObject()) {
       return;
     }
     for (Map.Entry<String, JsonNode> entry : config.properties()) {
       String key = entry.getKey().toLowerCase();
       JsonNode value = entry.getValue();
-      if (SECRET_CONFIG_KEYS.contains(key) && value.isTextual()) {
-        String raw = value.asText();
-        if (!raw.isBlank() && !SecretRef.isSecretRef(raw)) {
+      if (SECRET_CONFIG_KEYS.contains(key)) {
+        if (value.isTextual()) {
+          String raw = value.asText();
+          if (!raw.isBlank() && !SecretRef.isSecretRef(raw)) {
+            throw new IllegalArgumentException(
+                "Inline credential forbidden at node '"
+                    + nodeId
+                    + "' field '"
+                    + entry.getKey()
+                    + "'; use a secret:// reference");
+          }
+        } else if (!value.isNull() && !value.isMissingNode()) {
           throw new IllegalArgumentException(
-              "Inline credential forbidden at node '"
+              "Non-string literal credential forbidden at node '"
                   + nodeId
                   + "' field '"
                   + entry.getKey()
                   + "'; use a secret:// reference");
         }
-      } else if (value.isObject()) {
+      } else if (value.isTextual()) {
+        java.util.regex.Matcher m = INLINE_URI_SECRET.matcher(value.asText());
+        while (m.find()) {
+          String paramVal = m.group(2);
+          if (!SecretRef.isSecretRef(paramVal)) {
+            throw new IllegalArgumentException(
+                "Inline credential in URI query parameter '"
+                    + m.group(1)
+                    + "' forbidden at node '"
+                    + nodeId
+                    + "' field '"
+                    + entry.getKey()
+                    + "'; use a secret:// reference");
+          }
+        }
+      } else if (value.isObject() || value.isArray()) {
         enforceNoInlineSecrets(nodeId + "." + entry.getKey(), value);
       }
     }

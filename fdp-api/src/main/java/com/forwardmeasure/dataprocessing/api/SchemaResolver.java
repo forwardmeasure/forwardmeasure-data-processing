@@ -6,11 +6,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Pluggable SPI resolving external {@code input_schema_url} / {@code output_schema_url} references
@@ -36,27 +38,47 @@ public interface SchemaResolver {
     return resolve(schemaUrl);
   }
 
+  public static final int MAX_SCHEMA_BYTES = 10 * 1024 * 1024;
+
   static SchemaResolver standard(Path allowedRoot, SecretResolver secrets) {
-    return new StandardSchemaResolver(allowedRoot, secrets, false);
+    return new StandardSchemaResolver(allowedRoot, secrets, false, Set.of());
   }
 
   static SchemaResolver standard(
       Path allowedRoot, SecretResolver secrets, boolean apicurioPlainHttp) {
-    return new StandardSchemaResolver(allowedRoot, secrets, apicurioPlainHttp);
+    return new StandardSchemaResolver(allowedRoot, secrets, apicurioPlainHttp, Set.of());
+  }
+
+  static SchemaResolver standard(
+      Path allowedRoot,
+      SecretResolver secrets,
+      boolean apicurioPlainHttp,
+      Set<String> allowedHosts) {
+    return new StandardSchemaResolver(allowedRoot, secrets, apicurioPlainHttp, allowedHosts);
   }
 
   final class StandardSchemaResolver implements SchemaResolver {
     private final Path allowedRoot;
     private final SecretResolver secrets;
     private final boolean apicurioPlainHttp;
+    private final Set<String> allowedHosts;
     private final HttpClient httpClient;
 
-    StandardSchemaResolver(Path allowedRoot, SecretResolver secrets, boolean apicurioPlainHttp) {
+    StandardSchemaResolver(
+        Path allowedRoot,
+        SecretResolver secrets,
+        boolean apicurioPlainHttp,
+        Set<String> allowedHosts) {
       this.allowedRoot =
           allowedRoot == null ? null : allowedRoot.toAbsolutePath().normalize();
       this.secrets = Objects.requireNonNull(secrets, "secrets");
       this.apicurioPlainHttp = apicurioPlainHttp;
-      this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+      this.allowedHosts = allowedHosts == null ? Set.of() : Set.copyOf(allowedHosts);
+      this.httpClient =
+          HttpClient.newBuilder()
+              .followRedirects(HttpClient.Redirect.NEVER)
+              .connectTimeout(Duration.ofSeconds(10))
+              .build();
     }
 
     @Override
@@ -130,10 +152,12 @@ public interface SchemaResolver {
             "Invalid apicurio:// URI (expected apicurio://host/groups/<g>/artifacts/<a>[/versions/<v>]): "
                 + schemaUrl);
       }
-      String group = segs[2];
-      String artifact = segs[4];
+      String group = URLEncoder.encode(segs[2], StandardCharsets.UTF_8);
+      String artifact = URLEncoder.encode(segs[4], StandardCharsets.UTF_8);
       String version =
-          (segs.length >= 7 && "versions".equals(segs[5])) ? segs[6] : "branch=latest";
+          (segs.length >= 7 && "versions".equals(segs[5]))
+              ? URLEncoder.encode(segs[6], StandardCharsets.UTF_8)
+              : "branch=latest";
       String scheme = apicurioPlainHttp ? "http" : "https";
       String authority = parsed.getAuthority();
       String restUrl =
@@ -156,24 +180,41 @@ public interface SchemaResolver {
 
     private ResolvedSchema resolveHttp(String fetchUrl, String authSecretRef, String canonicalUri) {
       try {
+        URI uri = URI.create(fetchUrl);
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) {
+          throw new IllegalArgumentException("Schema URL missing host: " + canonicalUri);
+        }
+        if ("169.254.169.254".equals(host) || "metadata.google.internal".equalsIgnoreCase(host)) {
+          throw new SecurityException("Schema host forbidden (metadata endpoint): " + host);
+        }
+        if (!allowedHosts.isEmpty() && !allowedHosts.contains(host)) {
+          throw new SecurityException("Schema host not in allowlist: " + host);
+        }
         HttpRequest.Builder req =
-            HttpRequest.newBuilder(URI.create(fetchUrl)).timeout(Duration.ofSeconds(15)).GET();
+            HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).GET();
         if (authSecretRef != null && !authSecretRef.isBlank()) {
-          String token =
-              SecretRef.isSecretRef(authSecretRef)
-                  ? secrets.resolve(new SecretRef(authSecretRef))
-                  : authSecretRef;
+          if (!SecretRef.isSecretRef(authSecretRef)) {
+            throw new IllegalArgumentException(
+                "schema_auth_secret must be a secret:// reference (literal tokens forbidden)");
+          }
+          String token = secrets.resolve(new SecretRef(authSecretRef));
           req.header("Authorization", "Bearer " + token);
         }
-        HttpResponse<String> resp =
-            httpClient.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<byte[]> resp =
+            httpClient.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
         if (resp.statusCode() != 200) {
           throw new IllegalStateException(
               "Failed to resolve schema " + canonicalUri + ": HTTP " + resp.statusCode());
         }
+        byte[] bodyBytes = resp.body();
+        if (bodyBytes.length > MAX_SCHEMA_BYTES) {
+          throw new IllegalArgumentException(
+              "Schema response exceeds max size (" + MAX_SCHEMA_BYTES + " bytes): " + canonicalUri);
+        }
         String ct =
             resp.headers().firstValue("Content-Type").orElse(inferContentType(canonicalUri));
-        return ResolvedSchema.of(canonicalUri, ct, resp.body());
+        return ResolvedSchema.of(canonicalUri, ct, new String(bodyBytes, StandardCharsets.UTF_8));
       } catch (IOException | InterruptedException ex) {
         if (ex instanceof InterruptedException) {
           Thread.currentThread().interrupt();
