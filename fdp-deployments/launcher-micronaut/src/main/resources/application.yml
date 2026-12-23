@@ -36,9 +36,7 @@ endpoints:
     enabled: true
 forwardmeasure:
   jpa:
-    # NOTE: forwardmeasure-jpa:1.1.0 FunctionalSchema enum lacks FDP/DATA_PROCESSING; DATA_STREAMING satisfies
-    # startup validation while actual persistence uses FDP_DB_SCHEMA (default 'fdp') via currentSchema & default_schema.
-    functional-schema: ${FDP_JPA_FUNCTIONAL_SCHEMA:DATA_STREAMING}
+    functional-schema: ${FDP_JPA_FUNCTIONAL_SCHEMA:fdp}
     tenant-database:
       host: ${FDP_DB_HOST:localhost}
       port: ${FDP_DB_PORT:5432}
