@@ -20,11 +20,15 @@ ARG APPLICATION_JAR
 ARG DEPENDENCY_DIR
 ARG APP_UID=10001
 ARG APP_GID=10001
+USER root
+RUN echo "forwardmeasure:x:${APP_UID}:${APP_GID}::/home/forwardmeasure:/sbin/nologin" >> /etc/passwd
 COPY --chown=${APP_UID}:${APP_GID} ${DEPENDENCY_DIR}/ /deployments/dependency/
 COPY --chown=${APP_UID}:${APP_GID} ${APPLICATION_JAR} /deployments/application.jar
+COPY --chown=${APP_UID}:${APP_GID} src/main/docker/entrypoint.sh /deployments/entrypoint.sh
+RUN chmod 0555 /deployments/entrypoint.sh
 USER ${APP_UID}:${APP_GID}
 WORKDIR /deployments
-ENTRYPOINT ["java", "-jar", "/deployments/application.jar"]
+ENTRYPOINT ["/deployments/entrypoint.sh"]
 
 ARG IMAGE_REVISION
 ARG IMAGE_SOURCE
