@@ -24,6 +24,8 @@
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-pulsar</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-kafka</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-jdbc</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-opensearch</artifactId></dependency>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-connectors-camel</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-cep</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-runtime-flink</artifactId></dependency>
     <dependency><groupId>${project.groupId}</groupId><artifactId>fdp-runtime-spark</artifactId></dependency>
@@ -41,6 +43,7 @@
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-pulsar</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-postgresql</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>testcontainers-kafka</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.opensearch</groupId><artifactId>opensearch-testcontainers</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.hamcrest</groupId><artifactId>hamcrest</artifactId><scope>test</scope></dependency>

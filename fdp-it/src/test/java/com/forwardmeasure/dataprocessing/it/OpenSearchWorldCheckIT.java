@@ -1,0 +1,166 @@
+package com.forwardmeasure.dataprocessing.it;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
+import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
+import com.forwardmeasure.dataprocessing.api.ExecutionMode;
+import com.forwardmeasure.dataprocessing.api.PipelineSpec;
+import com.forwardmeasure.dataprocessing.api.SecretResolver;
+import com.forwardmeasure.dataprocessing.compiler.FdpCoreBindings;
+import com.forwardmeasure.dataprocessing.connectors.files.FdpFileBindings;
+import com.forwardmeasure.dataprocessing.connectors.opensearch.FdpOpenSearchBindings;
+import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
+import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.apache.beam.sdk.PipelineResult;
+import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.opensearch.testcontainers.OpenSearchContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * End-to-end Testcontainers OpenSearch integration test using the cached {@code
+ * forwardmeasure/opensearch:3.10.1} image (zero Mockito): WorldCheck ISO-8859-1 TSV ->
+ * NormalizeFields -> ValidateContract -> WriteToOpenSearch (_bulk + strict mapping + idempotent
+ * replay).
+ */
+@Testcontainers(disabledWithoutDocker = true)
+class OpenSearchWorldCheckIT {
+
+  @Container
+  static final OpenSearchContainer<?> OPENSEARCH =
+      new OpenSearchContainer<>(
+              DockerImageName.parse("forwardmeasure/opensearch:3.10.1")
+                  .asCompatibleSubstituteFor("opensearchproject/opensearch"))
+          .withEnv("DISABLE_SECURITY_PLUGIN", "true");
+
+  @TempDir Path tempDir;
+
+  @Test
+  void indexesWorldCheckWithStrictMappingAndIdempotentReplay() throws Exception {
+    Path tsv = tempDir.resolve("worldcheck.tsv");
+    Files.writeString(
+        tsv,
+        "UID\tLAST NAME\tFIRST NAME\tCATEGORY\n"
+            + "wc-1\tSmith\tJosé\tindividual\n"
+            + "wc-2\tIvanov\tPetr\tindividual\n"
+            + "wc-3\tAcme Holdings\t\torganization\n"
+            + "wc-4\tMV Example Star\t\tvessel\n",
+        Charset.forName("ISO-8859-1"));
+
+    Path settings = tempDir.resolve("wc-settings.json");
+    Files.writeString(
+        settings,
+        """
+        {
+          "mappings": {
+            "dynamic": "strict",
+            "properties": {
+              "UID": { "type": "keyword" },
+              "LAST NAME": { "type": "text" },
+              "FIRST NAME": { "type": "text" },
+              "CATEGORY": { "type": "keyword" }
+            }
+          }
+        }
+        """);
+
+    String baseUrl = OPENSEARCH.getHttpHostAddress();
+    String index = "fdp-worldcheck-it";
+    String yaml = """
+        pipeline:
+          transforms:
+            - type: ReadDelimitedFile
+              name: ReadWc
+              config:
+                path: "worldcheck.tsv"
+                delimiter: "\\t"
+                charset: "ISO-8859-1"
+                schema:
+                  UID: STRING
+                  "LAST NAME": STRING
+                  "FIRST NAME": STRING
+                  CATEGORY: STRING
+            - type: NormalizeFields
+              name: Norm
+              input: ReadWc
+              config:
+                rules:
+                  UID: trim
+                  CATEGORY: upper
+            - type: WriteToOpenSearch
+              name: OsSink
+              input: Norm
+              config:
+                url: "%s"
+                index: "%s"
+                id_field: "UID"
+                batch_size: 2
+                index_settings_file: "%s"
+        """.formatted(baseUrl, index, settings);
+
+    PipelineSpec spec =
+        new PipelineSpec(
+            FdpPlanner.API_VERSION,
+            "wc-to-opensearch",
+            "tenant-a",
+            ExecutionMode.BOUNDED,
+            DeliverySemantics.EXACTLY_ONCE,
+            new ErrorPolicy("dlq", 0.0, true),
+            1,
+            yaml);
+    FdpExecutionPlan plan = new FdpPlanner().plan(spec);
+    Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all());
+    bindings.putAll(FdpFileBindings.all(tempDir));
+    bindings.putAll(FdpOpenSearchBindings.all(SecretResolver.fromMap(Map.of())));
+
+    // Run twice to verify idempotent _id replay & ensureIndex reuse
+    assertEquals(
+        PipelineResult.State.DONE,
+        FdpFlinkRuntime.run(plan, bindings, "[local]", 5_000L).waitUntilFinish());
+    assertEquals(
+        PipelineResult.State.DONE,
+        FdpFlinkRuntime.run(plan, bindings, "[local]", 5_000L).waitUntilFinish());
+
+    HttpClient http = HttpClient.newHttpClient();
+    http.send(
+        HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_refresh"))
+            .POST(HttpRequest.BodyPublishers.noBody())
+            .build(),
+        HttpResponse.BodyHandlers.discarding());
+
+    HttpResponse<String> countResp =
+        http.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_count")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, countResp.statusCode());
+    JsonNode countJson = new ObjectMapper().readTree(countResp.body());
+    assertEquals(4, countJson.path("count").asInt());
+
+    HttpResponse<String> docResp =
+        http.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_doc/wc-1")).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, docResp.statusCode());
+    JsonNode src = new ObjectMapper().readTree(docResp.body()).path("_source");
+    assertEquals("José", src.path("FIRST NAME").asText());
+    assertEquals("INDIVIDUAL", src.path("CATEGORY").asText());
+    assertTrue(src.has("LAST NAME"));
+  }
+}

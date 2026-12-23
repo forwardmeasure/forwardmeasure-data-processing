@@ -11,7 +11,7 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 - **Single version source of truth:** Zero version numbers in child POMs; all versions live in root `pom.xml`.
 - **Zero checked-in generated code.**
 
-## Modules (26 reactor projects)
+## Modules (28 reactor projects)
 
 | Module | Responsibility |
 |---|---|
@@ -24,6 +24,8 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 | `fdp-connectors/fdp-connectors-pulsar` | **Default backbone:** `ReadFromPulsar` (`PulsarIO` + `PulsarBoundedReadDoFn`) & `WriteToPulsar` (`pulsar-client`) |
 | `fdp-connectors/fdp-connectors-kafka` | **Opt-in, isolated:** reuses `beam-yaml-bindings-kafka` (`KafkaIO`, zero Kafka Streams) |
 | `fdp-connectors/fdp-connectors-jdbc` | External user-configured JDBC source/sink (`JdbcIO`, requires `SecretRef`) |
+| `fdp-connectors/fdp-connectors-opensearch` | Specialized OpenSearch sink on JDK `HttpClient` (`ensureIndex`, private-CA TLS, `_bulk`, idempotent `_id`, DLQ) |
+| `fdp-connectors/fdp-connectors-camel` | **Opt-in generic Camel micro-routes** (`pre_steps -> endpoint -> post_steps`, pure-Java `jq` + Saxon XSLT 3.0, scheme allowlist, `secret://`) |
 | `fdp-cep` | Phase 2 native Flink 2.2 CEP: `MatchRecognizeSqlCompiler` (default) + `FlinkCepNfaCompiler` (`flink-cep`) |
 | `fdp-runtime-flink` | Single unified Flink 2.2.1 runner host for `BOUNDED` and `CONTINUOUS` modes |
 | `fdp-runtime-spark` | Optional Spark 4.2.1 batch runner host (`SparkRunner`, rejects `CONTINUOUS` & CEP nodes) |

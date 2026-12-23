@@ -36,6 +36,10 @@
     <spark.version>4.2.1</spark.version>
     <pulsar.version>4.2.2</pulsar.version>
     <kafka-clients.version>3.9.0</kafka-clients.version>
+    <camel.version>4.23.0</camel.version>
+    <jackson-jq.version>1.6.5</jackson-jq.version>
+    <saxon.version>13.1</saxon.version>
+    <opensearch-testcontainers.version>4.1.0</opensearch-testcontainers.version>
     <postgresql.version>42.7.15</postgresql.version>
     <jackson.version>2.22.3</jackson.version>
     <jakarta-ws-rs.version>3.1.0</jakarta-ws-rs.version>
@@ -128,6 +132,16 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>fdp-connectors-jdbc</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-connectors-opensearch</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-connectors-camel</artifactId>
         <version>${revision}</version>
       </dependency>
       <dependency>
@@ -387,6 +401,28 @@
         <groupId>org.apache.kafka</groupId>
         <artifactId>kafka-clients</artifactId>
         <version>${kafka-clients.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.camel</groupId>
+        <artifactId>camel-bom</artifactId>
+        <version>${camel.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>net.thisptr</groupId>
+        <artifactId>jackson-jq</artifactId>
+        <version>${jackson-jq.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>net.sf.saxon</groupId>
+        <artifactId>Saxon-HE</artifactId>
+        <version>${saxon.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.opensearch</groupId>
+        <artifactId>opensearch-testcontainers</artifactId>
+        <version>${opensearch-testcontainers.version}</version>
       </dependency>
       <dependency>
         <groupId>org.postgresql</groupId>
