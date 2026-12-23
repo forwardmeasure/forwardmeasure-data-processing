@@ -95,7 +95,7 @@ public class MicronautFdpBindingsFactory {
 
   @Singleton
   ObjectMapper objectMapper() {
-    return com.forwardmeasure.platform.api.JsonTrees.mapper();
+    return com.forwardmeasure.core.api.JsonTrees.mapper();
   }
 
   @Singleton

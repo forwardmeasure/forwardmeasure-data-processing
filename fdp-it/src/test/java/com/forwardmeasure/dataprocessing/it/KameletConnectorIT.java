@@ -199,8 +199,7 @@ class KameletConnectorIT {
           PipelineResult.State.DONE,
           FdpFlinkRuntime.run(plan, bindings, "[local]", 5_000L).waitUntilFinish());
       assertEquals("POST", receivedMethod.get());
-      JsonNode json =
-          com.forwardmeasure.platform.api.JsonTrees.mapper().readTree(receivedBody.get());
+      JsonNode json = com.forwardmeasure.core.api.JsonTrees.mapper().readTree(receivedBody.get());
       assertEquals("ord-99", json.path("order_id").asText());
       assertEquals("FR", json.path("region").asText());
     } finally {

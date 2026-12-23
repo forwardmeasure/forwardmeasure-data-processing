@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>io.github.forwardmeasure</groupId>
+    <groupId>com.forwardmeasure.dataprocessing</groupId>
     <artifactId>fdp-parent</artifactId>
     <version>${revision}</version>
   </parent>
@@ -20,15 +20,15 @@
       <artifactId>fdp-api</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.github.forwardmeasure</groupId>
+      <groupId>com.forwardmeasure.beam</groupId>
       <artifactId>beam-yaml-model</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.github.forwardmeasure</groupId>
+      <groupId>com.forwardmeasure.beam</groupId>
       <artifactId>beam-yaml-parser</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.github.forwardmeasure</groupId>
+      <groupId>com.forwardmeasure.beam</groupId>
       <artifactId>beam-yaml-planner</artifactId>
     </dependency>
     <dependency>

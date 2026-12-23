@@ -44,7 +44,7 @@ import org.slf4j.LoggerFactory;
 public final class FdpRunnerMain {
 
   private static final Logger LOG = LoggerFactory.getLogger(FdpRunnerMain.class);
-  private static final ObjectMapper MAPPER = com.forwardmeasure.platform.api.JsonTrees.mapper();
+  private static final ObjectMapper MAPPER = com.forwardmeasure.core.api.JsonTrees.mapper();
 
   private FdpRunnerMain() {}
 

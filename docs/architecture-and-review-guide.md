@@ -37,7 +37,7 @@
 
 FDP implements `forwardmeasure-platform/docs/technical-vision.md` strictly:
 
-- **Contract-first OpenAPI 3.1 (§17):** `fdp-api/src/main/resources/openapi/fdp-api.yaml` generates immutable Java records (`modelsAsRecords=true`) via `openapi-generator-maven-plugin:7.26.0` using unpacked `forwardmeasure-platform-api-contracts:1.1.0` templates. Reuses shared RFC 9457 `Problem` (`com.forwardmeasure.openworkflow.common.model.Problem`) via `FdpProblems`.
+- **Contract-first OpenAPI 3.1 (§17):** `fdp-api/src/main/resources/openapi/fdp-api.yaml` generates immutable Java records (`modelsAsRecords=true`) via `openapi-generator-maven-plugin:7.26.0` using unpacked `forwardmeasure-core-api-contracts:1.1.0` templates. Reuses shared RFC 9457 `Problem` (`com.forwardmeasure.openworkflow.common.model.Problem`) via `FdpProblems`.
 - **Persistence (§18):** `fdp-launcher-jpa` uses `forwardmeasure-jpa-core:1.1.0` (`AuditedEntity`, `AbstractAuditedEntityRepository`), **Hibernate `7.4.5.Final`**, and **Criteria API over static metamodel (`PipelineRunEntity_`)**. Zero hand-written JPQL/HQL strings and zero native SQL.
 - **No Mockito, no H2 (§23):** Banned transitively via `maven-enforcer-plugin:3.6.3`, alongside Python-delegating `beam-sdks-java-extensions-yaml`.
 - **AuthZEN (§16.1):** `PipelineLaunchService` enforces `ActiveOrganizationProvider` and `AuthorizationService` across launch/read/cancel/validate operations, mapping `401`/`403`/`503` to RFC 9457 `Problem`.

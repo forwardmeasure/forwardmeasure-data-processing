@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>io.github.forwardmeasure</groupId>
+  <groupId>com.forwardmeasure.dataprocessing</groupId>
   <artifactId>fdp-parent</artifactId>
   <version>${revision}</version>
   <packaging>pom</packaging>
@@ -227,23 +227,23 @@
 
       <!-- ForwardMeasure Platform & JPA conventions -->
       <dependency>
-        <groupId>com.forwardmeasure.platform</groupId>
-        <artifactId>forwardmeasure-platform-api-contracts</artifactId>
+        <groupId>com.forwardmeasure.core</groupId>
+        <artifactId>forwardmeasure-core-api-contracts</artifactId>
         <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.forwardmeasure.platform</groupId>
-        <artifactId>forwardmeasure-platform-quarkus-security</artifactId>
+        <groupId>com.forwardmeasure.core</groupId>
+        <artifactId>forwardmeasure-core-quarkus-security</artifactId>
         <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.forwardmeasure.platform</groupId>
-        <artifactId>forwardmeasure-platform-spring-security</artifactId>
+        <groupId>com.forwardmeasure.core</groupId>
+        <artifactId>forwardmeasure-core-spring-security</artifactId>
         <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.forwardmeasure.platform</groupId>
-        <artifactId>forwardmeasure-platform-micronaut-http</artifactId>
+        <groupId>com.forwardmeasure.core</groupId>
+        <artifactId>forwardmeasure-core-micronaut-http</artifactId>
         <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
@@ -304,7 +304,7 @@
 
       <!-- apache-beam-yaml-java BOM -->
       <dependency>
-        <groupId>io.github.forwardmeasure</groupId>
+        <groupId>com.forwardmeasure.beam</groupId>
         <artifactId>beam-yaml-bom</artifactId>
         <version>${beam-yaml.version}</version>
         <type>pom</type>

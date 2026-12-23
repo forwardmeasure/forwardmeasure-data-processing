@@ -4,7 +4,7 @@ Kube-native, contract-first unified **batch, streaming, and CEP** platform built
 
 ## Engineering Standards
 
-- **Contract-first OpenAPI 3.1 (§17):** `fdp-api` generates immutable Java records using `openapi-generator-maven-plugin` + `forwardmeasure-platform-api-contracts` templates (`modelsAsRecords=true`), reusing shared RFC 9457 `Problem` (`com.forwardmeasure.openworkflow.common.model.Problem`).
+- **Contract-first OpenAPI 3.1 (§17):** `fdp-api` generates immutable Java records using `openapi-generator-maven-plugin` + `forwardmeasure-core-api-contracts` templates (`modelsAsRecords=true`), reusing shared RFC 9457 `Problem` (`com.forwardmeasure.openworkflow.common.model.Problem`).
 - **Persistence (§18):** `fdp-launcher-jpa` uses `forwardmeasure-jpa-core` (`AuditedEntity`, `AbstractAuditedEntityRepository`) and **JPA Criteria API over Hibernate static metamodels (`PipelineRunEntity_`)** with greenfield **Liquibase** migrations — zero hand-written JPQL/HQL strings and zero native SQL.
 - **No Mockito, no H2 (§23):** Banned transitively via `maven-enforcer-plugin` (along with Python-delegating `beam-sdks-java-extensions-yaml`).
 - **AuthZEN (§16.1):** `fdp-launcher` enforces `forwardmeasure-authzen-api` (`ActiveOrganizationProvider`, `AuthorizationService`) on every launch/read/cancel/validate endpoint, mapping `401`/`403`/`503` to shared RFC 9457 `Problem` payloads.

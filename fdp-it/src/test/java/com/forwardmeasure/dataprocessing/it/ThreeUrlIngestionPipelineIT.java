@@ -230,7 +230,7 @@ class ThreeUrlIngestionPipelineIT {
             .build(),
         HttpResponse.BodyHandlers.discarding());
 
-    ObjectMapper mapper = com.forwardmeasure.platform.api.JsonTrees.mapper();
+    ObjectMapper mapper = com.forwardmeasure.core.api.JsonTrees.mapper();
     HttpResponse<String> countResp =
         http.send(
             HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_count")).GET().build(),

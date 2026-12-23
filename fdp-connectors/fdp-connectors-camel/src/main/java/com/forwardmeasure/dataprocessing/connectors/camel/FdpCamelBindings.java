@@ -447,7 +447,7 @@ public final class FdpCamelBindings {
 
     @Setup
     public void setup() throws Exception {
-      this.mapper = com.forwardmeasure.platform.api.JsonTrees.mapper();
+      this.mapper = com.forwardmeasure.core.api.JsonTrees.mapper();
       this.charset =
           (charsetName == null || charsetName.isBlank())
               ? StandardCharsets.UTF_8
@@ -630,7 +630,7 @@ public final class FdpCamelBindings {
 
     @Setup
     public void setup() throws Exception {
-      this.mapper = com.forwardmeasure.platform.api.JsonTrees.mapper();
+      this.mapper = com.forwardmeasure.core.api.JsonTrees.mapper();
       this.runtimeUri = endpoint.resolveForWorker(secrets);
       this.context = new DefaultCamelContext();
       this.context.start();

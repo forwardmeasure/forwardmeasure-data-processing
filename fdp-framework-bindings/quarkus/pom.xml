@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>io.github.forwardmeasure</groupId>
+    <groupId>com.forwardmeasure.dataprocessing</groupId>
     <artifactId>fdp-framework-bindings</artifactId>
     <version>${revision}</version>
     <relativePath>../pom.xml</relativePath>
@@ -48,8 +48,8 @@
       <artifactId>forwardmeasure-jpa-quarkus</artifactId>
     </dependency>
     <dependency>
-      <groupId>com.forwardmeasure.platform</groupId>
-      <artifactId>forwardmeasure-platform-quarkus-security</artifactId>
+      <groupId>com.forwardmeasure.core</groupId>
+      <artifactId>forwardmeasure-core-quarkus-security</artifactId>
     </dependency>
     <dependency>
       <groupId>com.forwardmeasure.authzen</groupId>

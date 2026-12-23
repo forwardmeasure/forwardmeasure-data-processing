@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentMap;
  */
 public final class JsonSchemaValidatorSupport {
 
-  private static final ObjectMapper MAPPER = com.forwardmeasure.platform.api.JsonTrees.mapper();
+  private static final ObjectMapper MAPPER = com.forwardmeasure.core.api.JsonTrees.mapper();
   private static final ConcurrentMap<String, CompiledValidator> CACHE = new ConcurrentHashMap<>();
 
   private JsonSchemaValidatorSupport() {}

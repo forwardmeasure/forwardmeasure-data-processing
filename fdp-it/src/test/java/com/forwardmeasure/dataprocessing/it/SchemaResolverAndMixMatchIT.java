@@ -271,7 +271,7 @@ class SchemaResolverAndMixMatchIT {
 
     runOnFlink(xmlToTsvYaml, "xml-to-tsv", tempDir, null);
     JsonNode tsvJson =
-        com.forwardmeasure.platform.api.JsonTrees.mapper()
+        com.forwardmeasure.core.api.JsonTrees.mapper()
             .readTree(Files.readString(tsvOut.resolve("parties.tsv"), StandardCharsets.UTF_8));
     assertEquals("p-9\tFR", tsvJson.path("row").asText());
 

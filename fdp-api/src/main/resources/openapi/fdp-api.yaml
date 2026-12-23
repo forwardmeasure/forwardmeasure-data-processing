@@ -4,7 +4,7 @@ info:
   version: "1.0.0"
   description: >
     Contract-first API for forwardmeasure-data-processing (FDS-NG). Models are generated as
-    immutable Java records via forwardmeasure-platform-api-contracts templates.
+    immutable Java records via forwardmeasure-core-api-contracts templates.
 
 security:
   - bearerAuth: []
@@ -157,7 +157,7 @@ components:
   schemas:
     Problem:
       type: object
-      description: Shared ForwardMeasure RFC 9457 Problem Details (imported from forwardmeasure-platform-api-contracts).
+      description: Shared ForwardMeasure RFC 9457 Problem Details (imported from forwardmeasure-core-api-contracts).
     ExecutionMode:
       type: string
       enum: [BOUNDED, CONTINUOUS]

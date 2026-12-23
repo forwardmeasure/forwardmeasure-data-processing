@@ -153,8 +153,7 @@ class OpenSearchWorldCheckIT {
             HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_count")).GET().build(),
             HttpResponse.BodyHandlers.ofString());
     assertEquals(200, countResp.statusCode());
-    JsonNode countJson =
-        com.forwardmeasure.platform.api.JsonTrees.mapper().readTree(countResp.body());
+    JsonNode countJson = com.forwardmeasure.core.api.JsonTrees.mapper().readTree(countResp.body());
     assertEquals(4, countJson.path("count").asInt());
 
     HttpResponse<String> docResp =
@@ -163,7 +162,7 @@ class OpenSearchWorldCheckIT {
             HttpResponse.BodyHandlers.ofString());
     assertEquals(200, docResp.statusCode());
     JsonNode src =
-        com.forwardmeasure.platform.api.JsonTrees.mapper().readTree(docResp.body()).path("_source");
+        com.forwardmeasure.core.api.JsonTrees.mapper().readTree(docResp.body()).path("_source");
     assertEquals("José", src.path("FIRST NAME").asText());
     assertEquals("INDIVIDUAL", src.path("CATEGORY").asText());
     assertTrue(src.has("LAST NAME"));
@@ -249,7 +248,7 @@ class OpenSearchWorldCheckIT {
             HttpResponse.BodyHandlers.ofString());
     assertEquals(
         1,
-        com.forwardmeasure.platform.api.JsonTrees.mapper()
+        com.forwardmeasure.core.api.JsonTrees.mapper()
             .readTree(countResp.body())
             .path("count")
             .asInt());

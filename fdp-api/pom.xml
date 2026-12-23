@@ -5,19 +5,19 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>io.github.forwardmeasure</groupId>
+    <groupId>com.forwardmeasure.dataprocessing</groupId>
     <artifactId>fdp-parent</artifactId>
     <version>${revision}</version>
   </parent>
 
   <artifactId>fdp-api</artifactId>
   <name>forwardmeasure-data-processing :: API</name>
-  <description>Contract-first OpenAPI 3.1 generated immutable record models &amp; JAX-RS contract reusing forwardmeasure-platform-api-contracts templates.</description>
+  <description>Contract-first OpenAPI 3.1 generated immutable record models &amp; JAX-RS contract reusing forwardmeasure-core-api-contracts templates.</description>
 
   <dependencies>
     <dependency>
-      <groupId>com.forwardmeasure.platform</groupId>
-      <artifactId>forwardmeasure-platform-api-contracts</artifactId>
+      <groupId>com.forwardmeasure.core</groupId>
+      <artifactId>forwardmeasure-core-api-contracts</artifactId>
     </dependency>
     <dependency>
       <groupId>jakarta.ws.rs</groupId>
@@ -53,8 +53,8 @@
             <configuration>
               <artifactItems>
                 <artifactItem>
-                  <groupId>com.forwardmeasure.platform</groupId>
-                  <artifactId>forwardmeasure-platform-api-contracts</artifactId>
+                  <groupId>com.forwardmeasure.core</groupId>
+                  <artifactId>forwardmeasure-core-api-contracts</artifactId>
                   <includes>META-INF/openapi-generator/**</includes>
                 </artifactItem>
               </artifactItems>

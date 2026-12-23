@@ -63,7 +63,7 @@ class LauncherHttpBootIT {
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
-  private static final ObjectMapper MAPPER = com.forwardmeasure.platform.api.JsonTrees.mapper();
+  private static final ObjectMapper MAPPER = com.forwardmeasure.core.api.JsonTrees.mapper();
   private static final String SIMPLE_YAML =
       """
       pipeline:

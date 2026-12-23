@@ -82,7 +82,7 @@ class CamelMicroRouteIT {
     Path written = outDir.resolve("order.json");
     assertTrue(Files.exists(written));
     JsonNode json =
-        com.forwardmeasure.platform.api.JsonTrees.mapper()
+        com.forwardmeasure.core.api.JsonTrees.mapper()
             .readTree(Files.readString(written, StandardCharsets.UTF_8));
     assertEquals("ord-42", json.path("order_id").asText());
     assertEquals("GB", json.path("region").asText());
