@@ -1,6 +1,8 @@
 package com.forwardmeasure.dataprocessing.api;
 
 import com.forwardmeasure.openworkflow.common.model.Problem;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /** Builders for shared ForwardMeasure RFC 9457 {@link Problem} payloads. */
@@ -23,7 +25,9 @@ public final class FdpProblems {
             "Correlation ID '"
                 + correlationId
                 + "' was already used for a different PipelineSpec.")
-        .instance("/pipeline-runs/" + correlationId)
+        .instance(
+            "/pipeline-runs?correlation_id="
+                + URLEncoder.encode(correlationId, StandardCharsets.UTF_8))
         .correlationId(traceCorrelation);
   }
 

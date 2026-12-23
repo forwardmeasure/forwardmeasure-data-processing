@@ -3,6 +3,19 @@ micronaut:
     name: fdp-launcher
   server:
     port: ${FDP_HTTP_PORT:8080}
+datasources:
+  default:
+    url: ${FDP_DB_JDBC_URL:jdbc:postgresql://localhost:5432/fdp?currentSchema=${FDP_DB_SCHEMA:fdp}}
+    username: ${DB_USERNAME:fdp}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+jpa:
+  default:
+    properties:
+      hibernate:
+        hbm2ddl:
+          auto: none
+        default_schema: ${FDP_DB_SCHEMA:fdp}
 endpoints:
   health:
     enabled: true
@@ -11,3 +24,4 @@ fdp:
     issuer: ${FDP_AUTHZEN_ISSUER:}
     client-id: ${FDP_AUTHZEN_CLIENT_ID:fdp-launcher}
     client-secret: ${AUTHZEN_CLIENT_SECRET:}
+    organization-client-id: ${FDP_AUTHZEN_ORG_CLIENT_ID:${FDP_AUTHZEN_CLIENT_ID:fdp-launcher}}

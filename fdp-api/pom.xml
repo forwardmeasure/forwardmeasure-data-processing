@@ -85,7 +85,7 @@
               <additionalProperties>
                 <additionalProperty>modelsAsRecords=true</additionalProperty>
               </additionalProperties>
-              <generateApis>false</generateApis>
+              <generateApis>true</generateApis>
               <generateModels>true</generateModels>
               <generateSupportingFiles>false</generateSupportingFiles>
               <generateApiTests>false</generateApiTests>
@@ -97,6 +97,8 @@
                 <dateLibrary>java8</dateLibrary>
                 <useJakartaEe>true</useJakartaEe>
                 <useSwaggerAnnotations>false</useSwaggerAnnotations>
+                <interfaceOnly>true</interfaceOnly>
+                <returnResponse>true</returnResponse>
                 <disallowAdditionalPropertiesIfNotPresent>true</disallowAdditionalPropertiesIfNotPresent>
                 <openApiNullable>false</openApiNullable>
                 <sourceFolder>src/main/java</sourceFolder>

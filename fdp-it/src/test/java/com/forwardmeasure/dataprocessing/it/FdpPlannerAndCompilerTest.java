@@ -7,9 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
+import com.forwardmeasure.dataprocessing.api.FdpProblems;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.compiler.FdpCompiler;
 import com.forwardmeasure.dataprocessing.connectors.files.FdpFileBindings;
+import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
@@ -176,6 +178,101 @@ class FdpPlannerAndCompilerTest {
     });
 
     assertEquals(PipelineResult.State.DONE, compiled.pipeline().run().waitUntilFinish());
+  }
+
+  @Test
+  void validatesOuterContractTranslatesBeamErrorsAndPreservesTenantJdbcOptions() {
+    FdpPlanner planner = new FdpPlanner();
+
+    // Bad api_version
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            planner.plan(
+                new PipelineSpec(
+                    "wrong/v1",
+                    "p",
+                    "t",
+                    ExecutionMode.BOUNDED,
+                    DeliverySemantics.AT_LEAST_ONCE,
+                    new ErrorPolicy("dlq", 0.0, false),
+                    1,
+                    "pipeline: { transforms: [] }")));
+
+    // Name > 256 chars
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> planner.plan(spec("x".repeat(257), ExecutionMode.BOUNDED, "pipeline: {}")));
+
+    // Zero parallelism
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            planner.plan(
+                new PipelineSpec(
+                    FdpPlanner.API_VERSION,
+                    "p",
+                    "t",
+                    ExecutionMode.BOUNDED,
+                    DeliverySemantics.AT_LEAST_ONCE,
+                    new ErrorPolicy("dlq", 0.0, false),
+                    0,
+                    "pipeline: {}")));
+
+    // Error ratio > 1.0
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            planner.plan(
+                new PipelineSpec(
+                    FdpPlanner.API_VERSION,
+                    "p",
+                    "t",
+                    ExecutionMode.BOUNDED,
+                    DeliverySemantics.AT_LEAST_ONCE,
+                    new ErrorPolicy("dlq", 1.5, false),
+                    1,
+                    "pipeline: {}")));
+
+    // Malformed YAML translates BeamYamlException -> IllegalArgumentException (HTTP 400)
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> planner.plan(spec("bad-yaml", ExecutionMode.BOUNDED, "not: [valid: yaml")));
+
+    // Inline schema_auth_secret rejected
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            planner.plan(
+                spec(
+                    "bad-schema-secret",
+                    ExecutionMode.BOUNDED,
+                    """
+                    pipeline:
+                      transforms:
+                        - type: Create
+                          name: Seed
+                          config:
+                            elements: [{id: "1"}]
+                        - type: ValidateJsonSchema
+                          name: Val
+                          input: Seed
+                          config:
+                            schema_url: "https://example.com/s.json"
+                            schema_auth_secret: "plaintext-bearer-token"
+                    """)));
+
+    // FdpProblems.correlationIdReused does not forge /pipeline-runs/{uuid}
+    String instance =
+        FdpProblems.correlationIdReused("corr 123", java.util.UUID.randomUUID()).getInstance();
+    assertEquals("/pipeline-runs?correlation_id=corr+123", instance);
+
+    // FdpMigrationsMain preserves JDBC query options on tenant fan-out
+    assertEquals(
+        "jdbc:postgresql://db.example.com:5432/tenant_alpha?sslmode=verify-full&sslrootcert=/ca.pem",
+        FdpMigrationsMain.tenantJdbcUrl(
+            "jdbc:postgresql://db.example.com:5432/control?sslmode=verify-full&sslrootcert=/ca.pem",
+            "tenant_alpha"));
   }
 
   private static PipelineSpec spec(String name, ExecutionMode mode, String yaml) {

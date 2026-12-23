@@ -67,6 +67,12 @@ public class SpringFdpBindingsConfiguration {
   }
 
   @Bean
+  ActiveOrganizationProvider activeOrganizationProvider(
+      @Value("${fdp.authorization.organization-client-id}") String organizationClientId) {
+    return new SpringActiveOrganizationProvider(organizationClientId);
+  }
+
+  @Bean
   PipelineRunResource pipelineRunResource(
       PipelineLaunchService service, ActiveOrganizationProvider organizations) {
     return new PipelineRunResource(service, organizations);

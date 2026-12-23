@@ -10,6 +10,8 @@ import com.forwardmeasure.dataprocessing.api.LaunchRequest;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.RunAccepted;
 import com.forwardmeasure.dataprocessing.api.RunStatus;
+import com.forwardmeasure.dataprocessing.api.jaxrs.PipelineRunsApi;
+import com.forwardmeasure.dataprocessing.api.jaxrs.PipelinesApi;
 import com.forwardmeasure.openworkflow.common.model.Problem;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -33,7 +35,7 @@ import java.util.UUID;
 @Path("/")
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces(MediaType.APPLICATION_JSON)
-public class PipelineRunResource {
+public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
 
   private static final String PROBLEM_JSON = "application/problem+json";
   private final PipelineLaunchService service;

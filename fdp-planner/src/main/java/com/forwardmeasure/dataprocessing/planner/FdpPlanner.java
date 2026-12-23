@@ -33,7 +33,18 @@ public final class FdpPlanner {
   public static final String API_VERSION = "fdp.forwardmeasure.com/v1alpha1";
 
   private static final Set<String> SECRET_CONFIG_KEYS =
-      Set.of("password", "token", "secret", "api_key", "client_secret", "auth_secret");
+      Set.of(
+          "password",
+          "token",
+          "secret",
+          "api_key",
+          "client_secret",
+          "auth_secret",
+          "schema_auth_secret",
+          "access_key",
+          "secret_key",
+          "private_key",
+          "connection_string");
 
   private static final Set<String> SCHEMA_URL_KEYS =
       Set.of("input_schema_url", "output_schema_url", "schema_url");
@@ -88,11 +99,17 @@ public final class FdpPlanner {
   }
 
   public FdpExecutionPlan plan(PipelineSpec spec) {
-    ParsedDocument parsed =
-        parser.parse(Source.text(spec.pipelineYaml(), spec.name() + ".yaml")).orThrow();
-    Document doc = parsed.document();
-    Outcome<ExecutionPlan> planOutcome = new PipelinePlanner(catalogue).plan(doc);
-    ExecutionPlan plan = planOutcome.orThrow();
+    validateOuterSpec(spec);
+    ParsedDocument parsed;
+    ExecutionPlan plan;
+    try {
+      parsed = parser.parse(Source.text(spec.pipelineYaml(), spec.name() + ".yaml")).orThrow();
+      Document doc = parsed.document();
+      Outcome<ExecutionPlan> planOutcome = new PipelinePlanner(catalogue).plan(doc);
+      plan = planOutcome.orThrow();
+    } catch (Outcome.BeamYamlException ex) {
+      throw new IllegalArgumentException("Invalid pipeline YAML: " + ex.getMessage(), ex);
+    }
 
     List<String> cepNodes = new ArrayList<>();
     Map<String, ResolvedSchema> resolvedSchemas = new LinkedHashMap<>();
@@ -120,6 +137,43 @@ public final class FdpPlanner {
         !cepNodes.isEmpty(),
         cepNodes,
         resolvedSchemas);
+  }
+
+  public static void validateOuterSpec(PipelineSpec spec) {
+    if (spec == null) {
+      throw new IllegalArgumentException("PipelineSpec must not be null");
+    }
+    if (!API_VERSION.equals(spec.apiVersion())) {
+      throw new IllegalArgumentException(
+          "Unsupported api_version '" + spec.apiVersion() + "'; expected '" + API_VERSION + "'");
+    }
+    if (spec.name() == null || spec.name().isBlank() || spec.name().length() > 256) {
+      throw new IllegalArgumentException("Pipeline name must be non-blank and <= 256 characters");
+    }
+    if (spec.tenantId() == null || spec.tenantId().isBlank() || spec.tenantId().length() > 128) {
+      throw new IllegalArgumentException("tenant_id must be non-blank and <= 128 characters");
+    }
+    if (spec.executionMode() == null) {
+      throw new IllegalArgumentException("execution_mode is required");
+    }
+    if (spec.delivery() == null) {
+      throw new IllegalArgumentException("delivery is required");
+    }
+    if (spec.parallelism() < 1) {
+      throw new IllegalArgumentException("parallelism must be >= 1");
+    }
+    if (spec.errors() == null
+        || spec.errors().output() == null
+        || spec.errors().output().isBlank()) {
+      throw new IllegalArgumentException("errors.output must be non-blank");
+    }
+    double ratio = spec.errors().maxErrorRatio();
+    if (Double.isNaN(ratio) || ratio < 0.0 || ratio > 1.0) {
+      throw new IllegalArgumentException("errors.max_error_ratio must be in [0.0, 1.0]");
+    }
+    if (spec.pipelineYaml() == null || spec.pipelineYaml().isBlank()) {
+      throw new IllegalArgumentException("pipeline_yaml must be non-blank");
+    }
   }
 
   private void resolveNodeSchemas(JsonNode config, Map<String, ResolvedSchema> resolved) {

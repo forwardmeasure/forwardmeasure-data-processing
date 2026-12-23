@@ -100,15 +100,33 @@ public final class FdpMigrationsMain {
       String controlPlaneJdbcUrl, String username, String password, String schemaName)
       throws Exception {
     Objects.requireNonNull(controlPlaneJdbcUrl, "controlPlaneJdbcUrl");
-    String prefix = databaseUrlPrefix(controlPlaneJdbcUrl);
     DataSource controlPlane = new DriverManagerDataSource(controlPlaneJdbcUrl, username, password);
     TenantRegistry registry =
         new TenantRegistry(controlPlane, FdpMigrationsMain.class.getClassLoader());
     for (TenantRegistry.TenantRecord record : registry.list()) {
-      String tenantUrl = prefix + record.database().value();
+      String tenantUrl = tenantJdbcUrl(controlPlaneJdbcUrl, record.database().value());
       LOG.info("Migrating tenant {} database {}", record.alias(), record.database().value());
       migrate(tenantUrl, username, password, schemaName);
     }
+  }
+
+  /**
+   * Replaces only the database name segment in a PostgreSQL JDBC URL while preserving query
+   * parameters (e.g. {@code ?sslmode=verify-full&sslrootcert=...}).
+   */
+  public static String tenantJdbcUrl(String controlPlaneJdbcUrl, String databaseName) {
+    Objects.requireNonNull(controlPlaneJdbcUrl, "controlPlaneJdbcUrl");
+    Objects.requireNonNull(databaseName, "databaseName");
+    int q = controlPlaneJdbcUrl.indexOf('?');
+    String base = q >= 0 ? controlPlaneJdbcUrl.substring(0, q) : controlPlaneJdbcUrl;
+    String query = q >= 0 ? controlPlaneJdbcUrl.substring(q) : "";
+    int lastSlash = base.lastIndexOf('/');
+    if (lastSlash < 0) {
+      throw new IllegalArgumentException(
+          "FDP_CONTROL_PLANE_JDBC_URL must be a JDBC URL with a database name: "
+              + sanitizeUrl(controlPlaneJdbcUrl));
+    }
+    return base.substring(0, lastSlash + 1) + databaseName + query;
   }
 
   private static boolean isTenantSchemaName(String schema) {
@@ -128,15 +146,6 @@ public final class FdpMigrationsMain {
       throw new IllegalArgumentException("Invalid PostgreSQL schema identifier: " + schema);
     }
     return schema;
-  }
-
-  private static String databaseUrlPrefix(String url) {
-    int lastSlash = url.lastIndexOf('/');
-    if (lastSlash < 0) {
-      throw new IllegalArgumentException(
-          "FDP_CONTROL_PLANE_JDBC_URL must be a JDBC URL with a database name: " + url);
-    }
-    return url.substring(0, lastSlash + 1);
   }
 
   private static String sanitizeUrl(String url) {

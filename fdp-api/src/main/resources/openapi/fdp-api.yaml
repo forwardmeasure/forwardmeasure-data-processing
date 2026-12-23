@@ -6,6 +6,9 @@ info:
     Contract-first API for forwardmeasure-data-processing (FDS-NG). Models are generated as
     immutable Java records via forwardmeasure-platform-api-contracts templates.
 
+security:
+  - bearerAuth: []
+
 paths:
   /pipeline-runs:
     post:
@@ -36,6 +39,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /pipeline-runs/{run_id}:
     get:
       tags: [PipelineRuns]
@@ -59,6 +68,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /pipeline-runs/{run_id}/cancel:
     post:
       tags: [PipelineRuns]
@@ -78,6 +93,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /pipelines/validate:
     post:
       tags: [PipelineRuns]
@@ -101,8 +122,38 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: Authorization denied
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ServiceUnavailable:
+      description: Authorization service unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
     Problem:
       type: object
@@ -141,9 +192,11 @@ components:
         name:
           type: string
           minLength: 1
+          maxLength: 256
         tenant_id:
           type: string
           minLength: 1
+          maxLength: 128
         execution_mode:
           $ref: "#/components/schemas/ExecutionMode"
         delivery:
@@ -165,6 +218,7 @@ components:
         correlation_id:
           type: string
           minLength: 1
+          maxLength: 256
         spec:
           $ref: "#/components/schemas/PipelineSpec"
     RunAccepted:
