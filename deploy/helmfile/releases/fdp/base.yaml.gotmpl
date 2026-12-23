@@ -62,6 +62,12 @@ launcher:
     existingSecret: {{ .Values.database.existingSecret | quote }}
     usernameKey: {{ .Values.database.usernameKey | quote }}
     passwordKey: {{ .Values.database.passwordKey | quote }}
+  dispatch:
+    enabled: {{ dig "dispatch" "enabled" false .Values }}
+    namespace: {{ .Values.namespace | quote }}
+    runnerImage: {{ printf "%s:%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.tag | quote }}
+    pollInterval: {{ dig "dispatch" "pollInterval" "PT2S" .Values | quote }}
+    batchSize: {{ dig "dispatch" "batchSize" 20 .Values }}
   {{- if $useCloudSqlProxy }}
   extraSidecars:
     - name: cloud-sql-proxy

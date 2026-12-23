@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.forwardmeasure.dataprocessing</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+  <artifactId>fdp-dispatch-k8s</artifactId>
+  <name>forwardmeasure-data-processing :: Dispatch :: Kubernetes</name>
+  <description>Lightweight DataPipeline CRD (fdp.forwardmeasure.com/v1alpha1) and Fabric8 JDK-HTTP ClusterDispatchPort with zero JOSDK/Vert.x runtime weight for launcher bindings.</description>
+  <properties>
+    <fdp.convergence.fail>false</fdp.convergence.fail>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-launcher</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.fabric8</groupId>
+      <artifactId>kubernetes-client-api</artifactId>
+      <version>${fabric8.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.fabric8</groupId>
+      <artifactId>kubernetes-client</artifactId>
+      <version>${fabric8.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>io.fabric8</groupId>
+          <artifactId>kubernetes-httpclient-vertx</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>io.fabric8</groupId>
+      <artifactId>kubernetes-httpclient-jdk</artifactId>
+      <version>${fabric8.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
+</project>

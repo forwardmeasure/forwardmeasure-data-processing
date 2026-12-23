@@ -1,11 +1,14 @@
 package com.forwardmeasure.dataprocessing.operator;
 
+import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.launcher.PipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Real Fabric8 Kubernetes implementation of {@link PipelineRunDispatcher.ClusterDispatchPort}:
@@ -85,6 +88,40 @@ public final class Fabric8ClusterDispatchPort implements PipelineRunDispatcher.C
     ref.delete();
     // Confirm stopped only after the CR is actually removed from the API server
     return ref.get() == null;
+  }
+
+  @Override
+  public Optional<PipelineRunDispatcher.ObservedStatus> observe(PipelineRunEntity run) {
+    Objects.requireNonNull(run, "run");
+    String namespace = resolveNamespace(run.getTenantId());
+    String crName = run.getChildName() != null ? run.getChildName() : crNameFor(run);
+    DataPipeline existing =
+        client.resources(DataPipeline.class).inNamespace(namespace).withName(crName).get();
+    if (existing == null || existing.getStatus() == null) {
+      return Optional.empty();
+    }
+    DataPipelineStatus status = existing.getStatus();
+    RunState mapped = mapPhase(status.getPhase());
+    if (mapped == null) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new PipelineRunDispatcher.ObservedStatus(
+            mapped, status.getMessage(), status.getExternalJobId()));
+  }
+
+  private static RunState mapPhase(String phase) {
+    if (phase == null || phase.isBlank()) {
+      return null;
+    }
+    return switch (phase.trim().toUpperCase(Locale.ROOT)) {
+      case "PENDING", "ACCEPTED" -> RunState.ACCEPTED;
+      case "RUNNING", "RECONCILING" -> RunState.RUNNING;
+      case "SUCCEEDED", "COMPLETED", "FINISHED" -> RunState.SUCCEEDED;
+      case "FAILED", "ERROR", "INVALID" -> RunState.FAILED;
+      case "CANCELLED", "CANCELED" -> RunState.CANCELLED;
+      default -> null;
+    };
   }
 
   private String resolveNamespace(String tenantId) {

@@ -28,6 +28,10 @@
       <artifactId>fdp-launcher</artifactId>
     </dependency>
     <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-dispatch-k8s</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.javaoperatorsdk</groupId>
       <artifactId>operator-framework</artifactId>
     </dependency>

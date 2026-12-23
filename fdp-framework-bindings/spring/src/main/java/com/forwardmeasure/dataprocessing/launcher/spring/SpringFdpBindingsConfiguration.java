@@ -8,9 +8,14 @@ import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
+import com.forwardmeasure.dataprocessing.launcher.PipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.launcher.PipelineRunResource;
+import com.forwardmeasure.dataprocessing.launcher.ScheduledPipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
+import com.forwardmeasure.dataprocessing.operator.Fabric8ClusterDispatchPort;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import jakarta.inject.Singleton;
 import java.net.URI;
 import java.nio.file.Path;
@@ -20,6 +25,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.glassfish.jersey.server.ResourceConfig;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.jersey.autoconfigure.ResourceConfigCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -107,6 +113,36 @@ public class SpringFdpBindingsConfiguration {
   PipelineRunResource pipelineRunResource(
       PipelineLaunchService service, ActiveOrganizationProvider organizations) {
     return new PipelineRunResource(service, organizations);
+  }
+
+  @Bean(destroyMethod = "close")
+  @ConditionalOnProperty(name = "fdp.dispatch.enabled", havingValue = "true")
+  KubernetesClient fdpKubernetesClient() {
+    return new KubernetesClientBuilder().build();
+  }
+
+  @Bean
+  @ConditionalOnProperty(name = "fdp.dispatch.enabled", havingValue = "true")
+  PipelineRunDispatcher fdpPipelineRunDispatcher(
+      PipelineRunRepository runs,
+      KubernetesClient client,
+      @Value("${fdp.dispatch.namespace:}") String namespace,
+      @Value(
+              "${fdp.dispatch.runner-image:docker.io/forwardmeasure/fdp-flink-runner:0.1.0-SNAPSHOT}")
+          String runnerImage,
+      @Value("${fdp.dispatch.jar-uri:local:///opt/fdp/fdp-runner.jar}") String jarUri) {
+    Fabric8ClusterDispatchPort port =
+        new Fabric8ClusterDispatchPort(client, namespace, runnerImage, jarUri);
+    return new PipelineRunDispatcher(runs, port);
+  }
+
+  @Bean(initMethod = "start", destroyMethod = "close")
+  @ConditionalOnProperty(name = "fdp.dispatch.enabled", havingValue = "true")
+  ScheduledPipelineRunDispatcher fdpDispatcher(
+      PipelineRunDispatcher dispatcher,
+      @Value("${fdp.dispatch.poll-interval:PT2S}") Duration pollInterval,
+      @Value("${fdp.dispatch.batch-size:20}") int batchSize) {
+    return new ScheduledPipelineRunDispatcher(dispatcher, pollInterval, batchSize);
   }
 
   @Bean

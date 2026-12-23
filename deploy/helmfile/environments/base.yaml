@@ -40,6 +40,11 @@ authzen:
 migrations:
   enabled: false
 
+dispatch:
+  enabled: true
+  pollInterval: PT2S
+  batchSize: 20
+
 runners:
   flink:
     enabled: true
