@@ -4,12 +4,15 @@
 
 namespace: data-processing
 
-# Switch to mode: repository after publishing via helm-charts/publish_charts.sh.
+# The published chart (helm-charts/publish_charts.sh). 0.1.2 is the first release that passes the
+# launcher its dispatch settings (FDP_DISPATCH_*) and the standalone migrations Job its
+# administrator credentials. mode: local renders the helm-charts working tree instead, for chart
+# development only.
 chartSource:
-  mode: local
+  mode: repository
   localPath: ../../../../helm-charts/charts/forwardmeasure-data-processing-helm-chart/helm-chart-sources
   repositoryChart: forwardmeasure/forwardmeasure-data-processing
-  version: "0.1.0"
+  version: "0.1.2"
 
 # Selects the launcher binding image (quarkus | spring | micronaut).
 framework: quarkus
