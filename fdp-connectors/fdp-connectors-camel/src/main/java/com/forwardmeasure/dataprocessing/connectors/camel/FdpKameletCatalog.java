@@ -38,7 +38,7 @@ import java.util.Set;
 public final class FdpKameletCatalog {
 
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
-  private static final ObjectMapper JSON = new ObjectMapper();
+  private static final ObjectMapper JSON = com.forwardmeasure.platform.api.JsonTrees.mapper();
 
   /**
    * Representative, verified allowlist from {@code camel-kamelets:4.23.0}. Default classpath ships

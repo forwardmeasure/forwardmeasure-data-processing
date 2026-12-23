@@ -75,7 +75,7 @@
     <jakarta-annotation.version>3.0.0</jakarta-annotation.version>
     <jakarta-transaction.version>2.0.1</jakarta-transaction.version>
     <jakarta-inject.version>2.0.1</jakarta-inject.version>
-    <forwardmeasure-platform.version>1.1.0</forwardmeasure-platform.version>
+    <forwardmeasure-java-core.version>1.1.0</forwardmeasure-java-core.version>
     <forwardmeasure-authzen.version>1.1.0</forwardmeasure-authzen.version>
     <forwardmeasure-jpa.version>1.1.0</forwardmeasure-jpa.version>
     <hibernate.version>7.4.5.Final</hibernate.version>
@@ -229,22 +229,22 @@
       <dependency>
         <groupId>com.forwardmeasure.platform</groupId>
         <artifactId>forwardmeasure-platform-api-contracts</artifactId>
-        <version>${forwardmeasure-platform.version}</version>
+        <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
         <groupId>com.forwardmeasure.platform</groupId>
         <artifactId>forwardmeasure-platform-quarkus-security</artifactId>
-        <version>${forwardmeasure-platform.version}</version>
+        <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
         <groupId>com.forwardmeasure.platform</groupId>
         <artifactId>forwardmeasure-platform-spring-security</artifactId>
-        <version>${forwardmeasure-platform.version}</version>
+        <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
         <groupId>com.forwardmeasure.platform</groupId>
         <artifactId>forwardmeasure-platform-micronaut-http</artifactId>
-        <version>${forwardmeasure-platform.version}</version>
+        <version>${forwardmeasure-java-core.version}</version>
       </dependency>
       <dependency>
         <groupId>com.forwardmeasure.authzen</groupId>

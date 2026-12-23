@@ -322,7 +322,7 @@ public final class FdpOpenSearchBindings {
   private static void verifyMappingCompatible(
       HttpClient client, String indexUri, String index, String settingsJson, String authHeader)
       throws IOException, InterruptedException {
-    ObjectMapper mapper = new ObjectMapper();
+    ObjectMapper mapper = com.forwardmeasure.platform.api.JsonTrees.mapper();
     JsonNode desiredProps = mapper.readTree(settingsJson).path("mappings").path("properties");
     if (!desiredProps.isObject() || desiredProps.isEmpty()) {
       return;

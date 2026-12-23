@@ -137,7 +137,7 @@ public record GenericSequenceRuleSpec(
             "window_end", windowEnd.toString(),
             "match", match));
     try {
-      return new ObjectMapper().writeValueAsString(ce);
+      return com.forwardmeasure.platform.api.JsonTrees.mapper().writeValueAsString(ce);
     } catch (Exception ex) {
       throw new IllegalStateException("Failed to serialize CEP CloudEvent", ex);
     }

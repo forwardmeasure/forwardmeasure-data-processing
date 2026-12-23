@@ -563,7 +563,7 @@ public final class FdpCoreBindings {
 
     @Setup
     public void setup() {
-      this.mapper = new ObjectMapper();
+      this.mapper = com.forwardmeasure.platform.api.JsonTrees.mapper();
     }
 
     @ProcessElement
@@ -680,7 +680,7 @@ public final class FdpCoreBindings {
 
     @Setup
     public void setup() {
-      this.mapper = new ObjectMapper();
+      this.mapper = com.forwardmeasure.platform.api.JsonTrees.mapper();
     }
 
     @ProcessElement
