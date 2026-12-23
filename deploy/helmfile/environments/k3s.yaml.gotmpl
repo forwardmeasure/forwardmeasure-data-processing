@@ -1,6 +1,6 @@
 # K3s / local cluster overlay: connects directly to in-cluster PostgreSQL (zero cloud sidecars).
 database:
-  jdbcUrl: {{ printf "jdbc:postgresql://%s:%v/fdp" (dig "platform" "endpoints" "database" "host" "platform-postgresql.platform.svc.cluster.local" .Values) (dig "platform" "endpoints" "database" "port" 5432 .Values) | quote }}
+  jdbcUrl: {{ printf "jdbc:postgresql://%s:%v/%s" (dig "platform" "endpoints" "database" "host" "platform-postgresql.platform.svc.cluster.local" .Values) (dig "platform" "endpoints" "database" "port" 5432 .Values) (dig "platform" "databases" "controlPlane" "forwardmeasure_control_plane" .Values) | quote }}
   existingSecret: fdp-database-credentials
 
 authzen:

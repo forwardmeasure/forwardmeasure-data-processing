@@ -29,7 +29,6 @@ import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
-import com.forwardmeasure.jpa.tenancy.TenantSchema;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
@@ -80,14 +79,22 @@ class PostgresLauncherJpaAndJdbcIT {
   @Test
   void runsLiquibaseAndVerifiesJpaRepositoryIdempotencyConflictAndTenantIsolation()
       throws Exception {
-    // Run production runner twice on dedicated 'fdp' schema AND once via TenantSchemaMigrator
-    FdpMigrationsMain.migrate(
-        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "fdp");
-    FdpMigrationsMain.migrate(
-        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "fdp");
-    String tenantSchema = TenantSchema.forTenant(new TenantId(java.util.UUID.randomUUID())).value();
-    FdpMigrationsMain.migrate(
-        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), tenantSchema);
+    // Run production administrator runner twice on dedicated 'fdp' schema (idempotent + role
+    // rotation)
+    FdpMigrationsMain.migrateAsAdministrator(
+        POSTGRES.getJdbcUrl(),
+        POSTGRES.getUsername(),
+        POSTGRES.getPassword(),
+        "fdp",
+        "fdp-test-pw-1",
+        "fdp");
+    FdpMigrationsMain.migrateAsAdministrator(
+        POSTGRES.getJdbcUrl(),
+        POSTGRES.getUsername(),
+        POSTGRES.getPassword(),
+        "fdp",
+        "fdp-test-pw-2",
+        "fdp");
 
     // Verify DB-level CHECK constraints reject invalid mode, invalid state, and non-SHA256 digest
     try (Connection conn =

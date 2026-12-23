@@ -6,6 +6,8 @@
 {{- $proxyPin := dig "imageVersions" "cloudSqlProxy" (dict "repository" "gcr.io/cloud-sql-connectors/cloud-sql-proxy" "tag" "2.15.2" "digest" "") .Values -}}
 {{- $proxyImage := ternary (printf "%s@%s" $proxyPin.repository $proxyPin.digest) (printf "%s:%s" $proxyPin.repository $proxyPin.tag) (ne (default "" $proxyPin.digest) "") -}}
 
+fullnameOverride: fdp
+
 image:
   repository: {{ .Values.imageVersions.operator.repository | quote }}
   tag: {{ .Values.imageVersions.operator.tag | quote }}

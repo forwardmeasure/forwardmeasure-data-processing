@@ -6,8 +6,25 @@ helmDefaults:
   atomic: true
 
 releases:
+  {{- $hasPlatform := hasKey .Values "platform" }}
+  {{- if $hasPlatform }}
+  - name: fdp-migrations
+    namespace: {{ .Values.platform.namespaces.openworkflow }}
+    chart: forwardmeasure/java-microservice
+    version: {{ .Values.chartVersions.forwardMeasureJavaMicroservice | quote }}
+    timeout: 1200
+    labels:
+      stage: data-processing
+      component: fdp-migrations
+    values:
+      - ../releases/fdp-migrations/values.yaml.gotmpl
+  {{- end }}
   - name: forwardmeasure-data-processing
     namespace: {{ .Values.namespace }}
+    {{- if $hasPlatform }}
+    needs:
+      - {{ .Values.platform.namespaces.openworkflow }}/fdp-migrations
+    {{- end }}
     {{- if eq .Values.chartSource.mode "local" }}
     chart: {{ .Values.chartSource.localPath }}
     {{- else }}

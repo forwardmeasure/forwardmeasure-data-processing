@@ -14,7 +14,6 @@ import com.forwardmeasure.dataprocessing.compiler.FdpCompiler;
 import com.forwardmeasure.dataprocessing.compiler.FdpCoreBindings;
 import com.forwardmeasure.dataprocessing.compiler.PayloadTransformStep;
 import com.forwardmeasure.dataprocessing.connectors.files.FdpFileBindings;
-import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
@@ -319,13 +318,6 @@ class FdpPlannerAndCompilerTest {
     String instance =
         FdpProblems.correlationIdReused("corr 123", java.util.UUID.randomUUID()).getInstance();
     assertEquals("/pipeline-runs?correlation_id=corr+123", instance);
-
-    // FdpMigrationsMain preserves JDBC query options on tenant fan-out
-    assertEquals(
-        "jdbc:postgresql://db.example.com:5432/tenant_alpha?sslmode=verify-full&sslrootcert=/ca.pem",
-        FdpMigrationsMain.tenantJdbcUrl(
-            "jdbc:postgresql://db.example.com:5432/control?sslmode=verify-full&sslrootcert=/ca.pem",
-            "tenant_alpha"));
   }
 
   @Test

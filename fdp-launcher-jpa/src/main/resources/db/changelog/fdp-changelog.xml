@@ -8,11 +8,11 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <!-- Applied into the dedicated fdp schema (or each tenant database's fdp schema when run via
-         forwardmeasure-jpa-liquibase's TenantSchemaMigrator). Matches PipelineRunEntity
-         (AuditedEntity<Long>, optimistic locking version, immutable SHA-256 spec_digest). -->
+    <!-- Greenfield single creating changeset (never deployed prior to 2026-12-23 reset).
+         Applied into the dedicated fdp schema in the control-plane database by fdp-migrations
+         (administrator creates/rotates runtime role, creates schema, runs Liquibase, grants DML). -->
     <changeSet id="fdp-001-create-pipeline-run" author="forwardmeasure" dbms="postgresql">
-        <comment>Pipeline run admission &amp; idempotency ledger with strict DB-level constraints.</comment>
+        <comment>Pipeline run admission, durable execution snapshot, and dispatch ledger.</comment>
         <sql splitStatements="true"><![CDATA[
             CREATE SEQUENCE pipeline_run_id_seq START WITH 1 INCREMENT BY 1;
 
@@ -25,44 +25,33 @@
               pipeline_name VARCHAR(256) NOT NULL,
               execution_mode VARCHAR(32) NOT NULL,
               spec_digest VARCHAR(64) NOT NULL,
+              request_fingerprint VARCHAR(64) NOT NULL,
+              pipeline_yaml TEXT NOT NULL,
+              resolved_schemas_json TEXT NOT NULL,
+              delivery VARCHAR(32) NOT NULL,
+              parallelism INT NOT NULL,
+              error_output VARCHAR(128) NOT NULL,
+              max_error_ratio DOUBLE PRECISION NOT NULL,
+              include_offending_value BOOLEAN NOT NULL,
               state VARCHAR(32) NOT NULL,
+              dispatch_state VARCHAR(32) NOT NULL,
+              child_kind VARCHAR(64),
+              child_name VARCHAR(256),
+              child_uid VARCHAR(128),
+              external_job_id VARCHAR(128),
               message TEXT,
               created_at TIMESTAMP WITH TIME ZONE NOT NULL,
               updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
               CONSTRAINT uk_pipeline_run_uuid UNIQUE (uuid),
               CONSTRAINT uk_pipeline_run_tenant_correlation UNIQUE (tenant_id, correlation_id),
               CONSTRAINT chk_pipeline_run_execution_mode CHECK (execution_mode IN ('BOUNDED', 'CONTINUOUS')),
-              CONSTRAINT chk_pipeline_run_state CHECK (state IN ('ACCEPTED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED')),
-              CONSTRAINT chk_pipeline_run_spec_digest CHECK (spec_digest ~ '^[0-9a-f]{64}$')
+              CONSTRAINT chk_pipeline_run_state CHECK (state IN ('ACCEPTED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCEL_REQUESTED', 'CANCELLED')),
+              CONSTRAINT chk_pipeline_run_dispatch_state CHECK (dispatch_state IN ('PENDING', 'DISPATCHED', 'CANCEL_REQUESTED', 'STOPPED')),
+              CONSTRAINT chk_pipeline_run_spec_digest CHECK (spec_digest ~ '^[0-9a-f]{64}$'),
+              CONSTRAINT chk_pipeline_run_parallelism CHECK (parallelism >= 1),
+              CONSTRAINT chk_pipeline_run_max_error_ratio CHECK (max_error_ratio >= 0.0 AND max_error_ratio <= 1.0)
             );
-        ]]></sql>
-    </changeSet>
 
-    <changeSet id="fdp-002-durable-execution-fields" author="forwardmeasure" dbms="postgresql">
-        <comment>Persist immutable executable plan snapshot, request fingerprint, dispatch state, and child tracking.</comment>
-        <sql splitStatements="true"><![CDATA[
-            ALTER TABLE pipeline_run
-              ADD COLUMN request_fingerprint VARCHAR(64),
-              ADD COLUMN pipeline_yaml TEXT,
-              ADD COLUMN resolved_schemas_json TEXT,
-              ADD COLUMN delivery VARCHAR(32),
-              ADD COLUMN parallelism INT,
-              ADD COLUMN error_output VARCHAR(128),
-              ADD COLUMN max_error_ratio DOUBLE PRECISION,
-              ADD COLUMN include_offending_value BOOLEAN,
-              ADD COLUMN dispatch_state VARCHAR(32) NOT NULL DEFAULT 'PENDING',
-              ADD COLUMN child_kind VARCHAR(64),
-              ADD COLUMN child_name VARCHAR(256),
-              ADD COLUMN child_uid VARCHAR(128),
-              ADD COLUMN external_job_id VARCHAR(128);
-
-            ALTER TABLE pipeline_run DROP CONSTRAINT chk_pipeline_run_state;
-            ALTER TABLE pipeline_run
-              ADD CONSTRAINT chk_pipeline_run_state
-                CHECK (state IN ('ACCEPTED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCEL_REQUESTED', 'CANCELLED'));
-            ALTER TABLE pipeline_run
-              ADD CONSTRAINT chk_pipeline_run_dispatch_state
-                CHECK (dispatch_state IN ('PENDING', 'DISPATCHED', 'CANCEL_REQUESTED', 'STOPPED'));
             CREATE INDEX idx_pipeline_run_dispatch_state ON pipeline_run (dispatch_state, created_at);
         ]]></sql>
     </changeSet>

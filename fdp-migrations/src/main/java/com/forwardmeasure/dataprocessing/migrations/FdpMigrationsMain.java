@@ -1,14 +1,13 @@
 package com.forwardmeasure.dataprocessing.migrations;
 
-import com.forwardmeasure.jpa.liquibase.TenantRegistry;
-import com.forwardmeasure.jpa.liquibase.TenantSchemaMigrator;
-import com.forwardmeasure.jpa.tenancy.TenantSchema;
+import com.forwardmeasure.jpa.liquibase.PostgresRoleAndSchemaBootstrap;
+import com.forwardmeasure.jpa.tenancy.FunctionalSchema;
 import java.io.PrintWriter;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
-import java.sql.Statement;
+import java.util.List;
 import java.util.Objects;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
@@ -22,130 +21,66 @@ import liquibase.resource.ClassLoaderResourceAccessor;
 import org.slf4j.LoggerFactory;
 
 /**
- * Cloud-neutral Liquibase migration runner matching ForwardMeasure platform conventions ({@code
- * forwardmeasure-jpa-liquibase}'s {@link TenantSchemaMigrator} + XML changelog with {@code
- * dbms="postgresql"} and strict {@code CHECK} constraints).
- *
- * <p>Supports:
- *
- * <ul>
- *   <li><b>Tenant-schema mode ({@code public} or {@code t_<32-hex>}):</b> delegates directly to
- *       {@link TenantSchemaMigrator#migrate(TenantSchema)}.
- *   <li><b>Dedicated product schema (e.g. {@code fdp}):</b> runs the same XML changelog inside the
- *       isolated schema ({@code defaultSchemaName} + {@code liquibaseSchemaName}).
- *   <li><b>Multi-tenant control-plane fan-out:</b> when {@code FDP_CONTROL_PLANE_JDBC_URL} is set,
- *       reads registered tenant databases from {@link TenantRegistry} and migrates each tenant's
- *       schema.
- * </ul>
+ * Single-mode administrator Liquibase migration runner for FDP's {@link FunctionalSchema} (default
+ * {@code fdp}), supporting both standalone dedicated-database deployments and shared-database
+ * distinct-schema deployments via the shared {@link PostgresRoleAndSchemaBootstrap} helper in
+ * {@code forwardmeasure-jpa-liquibase}.
  */
 public final class FdpMigrationsMain {
 
   public static final String CHANGELOG_PATH = "db/changelog/fdp-changelog.xml";
-  public static final String DEFAULT_SCHEMA = "fdp";
+  public static final FunctionalSchema DEFAULT_SCHEMA = FunctionalSchema.of("fdp");
+  private static final List<String> TABLES = List.of("pipeline_run");
+  private static final List<String> SEQUENCES = List.of("pipeline_run_id_seq");
   private static final org.slf4j.Logger LOG = LoggerFactory.getLogger(FdpMigrationsMain.class);
 
   private FdpMigrationsMain() {}
 
   public static void main(String[] args) throws Exception {
-    String username = requiredEnv("DB_USERNAME");
-    String password = requiredEnv("DB_PASSWORD");
-    String schema = optionalEnv("FDP_DB_SCHEMA", DEFAULT_SCHEMA);
-    String controlPlaneUrl = System.getenv("FDP_CONTROL_PLANE_JDBC_URL");
-    if (controlPlaneUrl != null && !controlPlaneUrl.isBlank()) {
-      migrateAllTenants(controlPlaneUrl.trim(), username, password, schema);
-      return;
-    }
     String jdbcUrl = requiredEnv("FDP_DB_JDBC_URL");
-    migrate(jdbcUrl, username, password, schema);
+    String adminUsername = requiredEnv("FDP_MIGRATIONS_DB_USERNAME");
+    String adminPassword = requiredEnv("FDP_MIGRATIONS_DB_PASSWORD");
+    String runtimeUsername = requiredEnv("DB_USERNAME");
+    String runtimePassword = requiredEnv("DB_PASSWORD");
+    String schema = optionalEnv("FDP_DB_SCHEMA", DEFAULT_SCHEMA.schemaName());
+    migrateAsAdministrator(
+        jdbcUrl, adminUsername, adminPassword, runtimeUsername, runtimePassword, schema);
   }
 
-  public static void migrate(String jdbcUrl, String username, String password) throws Exception {
-    migrate(jdbcUrl, username, password, DEFAULT_SCHEMA);
-  }
-
-  public static void migrate(String jdbcUrl, String username, String password, String schemaName)
+  public static void migrateAsAdministrator(
+      String jdbcUrl,
+      String adminUsername,
+      String adminPassword,
+      String runtimeUsername,
+      String runtimePassword,
+      String schemaName)
       throws Exception {
     Objects.requireNonNull(jdbcUrl, "jdbcUrl");
-    Objects.requireNonNull(username, "username");
-    Objects.requireNonNull(password, "password");
-    String schema = validateSchema(schemaName);
+    Objects.requireNonNull(adminUsername, "adminUsername");
+    Objects.requireNonNull(adminPassword, "adminPassword");
+    FunctionalSchema schema = FunctionalSchema.of(schemaName);
+    DataSource admin = new DriverManagerDataSource(jdbcUrl, adminUsername, adminPassword);
     LOG.info(
-        "Applying FDP Liquibase XML changelog {} into schema {} at {}",
+        "Applying FDP Liquibase XML changelog {} into schema {} at {} (runtime role {})",
         CHANGELOG_PATH,
         schema,
-        sanitizeUrl(jdbcUrl));
-    ensureSchema(jdbcUrl, username, password, schema);
-    if (isTenantSchemaName(schema)) {
-      DataSource ds = new DriverManagerDataSource(jdbcUrl, username, password);
-      TenantSchemaMigrator migrator =
-          new TenantSchemaMigrator(ds, CHANGELOG_PATH, FdpMigrationsMain.class.getClassLoader());
-      migrator.migrate(new TenantSchema(schema));
-    } else {
-      try (Connection conn = DriverManager.getConnection(jdbcUrl, username, password)) {
-        Database database =
-            DatabaseFactory.getInstance()
-                .findCorrectDatabaseImplementation(new JdbcConnection(conn));
-        database.setDefaultSchemaName(schema);
-        database.setLiquibaseSchemaName(schema);
-        try (Liquibase liquibase =
-            new Liquibase(CHANGELOG_PATH, new ClassLoaderResourceAccessor(), database)) {
-          liquibase.update(new Contexts(), new LabelExpression());
-        }
+        sanitizeUrl(jdbcUrl),
+        runtimeUsername);
+    PostgresRoleAndSchemaBootstrap.ensureRuntimeRole(admin, runtimeUsername, runtimePassword);
+    PostgresRoleAndSchemaBootstrap.ensureSchema(admin, schema);
+    try (Connection conn = admin.getConnection()) {
+      Database database =
+          DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(conn));
+      database.setDefaultSchemaName(schema.schemaName());
+      database.setLiquibaseSchemaName(schema.schemaName());
+      try (Liquibase liquibase =
+          new Liquibase(CHANGELOG_PATH, new ClassLoaderResourceAccessor(), database)) {
+        liquibase.update(new Contexts(), new LabelExpression());
       }
     }
-    LOG.info("FDP Liquibase migrations complete for schema {}.", schema);
-  }
-
-  public static void migrateAllTenants(
-      String controlPlaneJdbcUrl, String username, String password, String schemaName)
-      throws Exception {
-    Objects.requireNonNull(controlPlaneJdbcUrl, "controlPlaneJdbcUrl");
-    DataSource controlPlane = new DriverManagerDataSource(controlPlaneJdbcUrl, username, password);
-    TenantRegistry registry =
-        new TenantRegistry(controlPlane, FdpMigrationsMain.class.getClassLoader());
-    for (TenantRegistry.TenantRecord record : registry.list()) {
-      String tenantUrl = tenantJdbcUrl(controlPlaneJdbcUrl, record.database().value());
-      LOG.info("Migrating tenant {} database {}", record.alias(), record.database().value());
-      migrate(tenantUrl, username, password, schemaName);
-    }
-  }
-
-  /**
-   * Replaces only the database name segment in a PostgreSQL JDBC URL while preserving query
-   * parameters (e.g. {@code ?sslmode=verify-full&sslrootcert=...}).
-   */
-  public static String tenantJdbcUrl(String controlPlaneJdbcUrl, String databaseName) {
-    Objects.requireNonNull(controlPlaneJdbcUrl, "controlPlaneJdbcUrl");
-    Objects.requireNonNull(databaseName, "databaseName");
-    int q = controlPlaneJdbcUrl.indexOf('?');
-    String base = q >= 0 ? controlPlaneJdbcUrl.substring(0, q) : controlPlaneJdbcUrl;
-    String query = q >= 0 ? controlPlaneJdbcUrl.substring(q) : "";
-    int lastSlash = base.lastIndexOf('/');
-    if (lastSlash < 0) {
-      throw new IllegalArgumentException(
-          "FDP_CONTROL_PLANE_JDBC_URL must be a JDBC URL with a database name: "
-              + sanitizeUrl(controlPlaneJdbcUrl));
-    }
-    return base.substring(0, lastSlash + 1) + databaseName + query;
-  }
-
-  private static boolean isTenantSchemaName(String schema) {
-    return "public".equals(schema) || schema.matches("^t_[0-9a-f]{32}$");
-  }
-
-  private static void ensureSchema(String jdbcUrl, String username, String password, String schema)
-      throws SQLException {
-    try (Connection conn = DriverManager.getConnection(jdbcUrl, username, password);
-        Statement st = conn.createStatement()) {
-      st.execute("CREATE SCHEMA IF NOT EXISTS " + schema);
-    }
-  }
-
-  private static String validateSchema(String schema) {
-    if (schema == null || !schema.matches("^[a-z][a-z0-9_]{0,62}$")) {
-      throw new IllegalArgumentException("Invalid PostgreSQL schema identifier: " + schema);
-    }
-    return schema;
+    PostgresRoleAndSchemaBootstrap.grantRuntimeDml(
+        admin, schema, runtimeUsername, TABLES, SEQUENCES);
+    LOG.info("FDP migrations and runtime grants complete for schema {}.", schema);
   }
 
   private static String sanitizeUrl(String url) {

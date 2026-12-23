@@ -1,0 +1,97 @@
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements. See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License. You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# FDP's control-plane schema migration Job (fdp-migrations, FdpMigrationsMain) on the
+# java-microservice chart in the openworkflow namespace, mirroring itineris-migrations:
+# connects to platform.databases.controlPlane as forwardmeasure_admin, creates/rotates the fdp
+# runtime role, creates and migrates the fdp schema via Liquibase, and grants DML to fdp.
+{{- $useCloudSqlProxy := dig "cloudSqlProxy" "enabled" false .Values -}}
+{{- $dbHost := ternary "127.0.0.1" (dig "platform" "endpoints" "database" "host" "platform-postgresql.platform.svc.cluster.local" .Values) $useCloudSqlProxy -}}
+{{- $dbPort := ternary (dig "cloudSqlProxy" "port" 5432 .Values) (dig "platform" "endpoints" "database" "port" 5432 .Values) $useCloudSqlProxy -}}
+{{- $controlPlaneDb := dig "platform" "databases" "controlPlane" "forwardmeasure_control_plane" .Values -}}
+{{- $controlPlaneDatabaseUrl := printf "jdbc:postgresql://%s:%v/%s" $dbHost $dbPort $controlPlaneDb -}}
+{{- $credentials := .Values.platform.secrets.openworkflowIdentity -}}
+{{- $proxyPin := dig "imageVersions" "cloudSqlProxy" (dict "repository" "gcr.io/cloud-sql-connectors/cloud-sql-proxy" "tag" "2.15.2" "digest" "") .Values -}}
+{{- $proxyRepository := $proxyPin.repository -}}
+{{- $image := .Values.imageVersions.migrations -}}
+dependencyRetry: {{ dig "platform" "dependencyRetry" (dict) .Values | toJson }}
+serviceAccount:
+  create: false
+  name: {{ ternary "openworkflow-database-migration" "default" $useCloudSqlProxy }}
+automountServiceAccountToken: {{ $useCloudSqlProxy }}
+cloudSqlProxy:
+  image:
+    registry: {{ regexReplaceAll "/.*$" $proxyRepository "" | quote }}
+    repository: {{ regexReplaceAll "^[^/]+/" $proxyRepository "" | quote }}
+    tag: {{ $proxyPin.tag | quote }}
+    digest: {{ $proxyPin.digest | quote }}
+  port: 5432
+  privateIp: true
+imagePullSecrets:
+  - name: {{ .Values.platform.secrets.imagePull | quote }}
+liquibaseWait:
+  enabled: false
+services:
+  fdp-migrations:
+    enabled: true
+    name: fdp-migrations
+    deploymentMode: job
+    framework: quarkus
+    runtime: jvm
+    image:
+      repository: {{ $image.repository | quote }}
+      tag: {{ $image.tag | quote }}
+      digest: {{ $image.digest | quote }}
+      pullPolicy: {{ .Values.imagePullPolicy }}
+    liquibaseWait:
+      enabled: false
+    hooks:
+      events: ["post-install", "post-upgrade"]
+      deletePolicy: "before-hook-creation"
+    job:
+      backoffLimit: {{ dig "platform" "dependencyRetry" "attempts" 10 .Values }}
+      ttlSecondsAfterFinished: 86400
+      restartPolicy: OnFailure
+    probes: {enabled: false}
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: "1", memory: 1Gi}
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+      seccompProfile: {type: RuntimeDefault}
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+    emptyDirVolumeMounts:
+      - {name: tmp, mountPath: /tmp}
+    env:
+      FDP_DB_JDBC_URL: {{ $controlPlaneDatabaseUrl | quote }}
+      FDP_DB_SCHEMA: {{ dig "platform" "databases" "runtimeRoles" "fdp" "fdp" .Values | quote }}
+      FDP_MIGRATIONS_DB_USERNAME: {{ dig "database" "administratorUsername" "forwardmeasure_admin" .Values | quote }}
+      DB_USERNAME: {{ dig "platform" "databases" "runtimeRoles" "fdp" "fdp" .Values | quote }}
+    secrets:
+      - envVar: FDP_MIGRATIONS_DB_PASSWORD
+        existingSecretName: {{ $credentials | quote }}
+        secretKey: OPENWORKFLOW_ADMIN_DATABASE_PASSWORD
+      - envVar: DB_PASSWORD
+        existingSecretName: {{ $credentials | quote }}
+        secretKey: FDP_RUNTIME_DATABASE_PASSWORD
+    cloudSqlProxy:
+      enabled: {{ $useCloudSqlProxy }}
+      existingSecretName: openworkflow-cloudsql

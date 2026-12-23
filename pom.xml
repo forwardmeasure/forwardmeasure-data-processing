@@ -288,6 +288,11 @@
       </dependency>
       <dependency>
         <groupId>com.forwardmeasure.jpa</groupId>
+        <artifactId>forwardmeasure-jpa-tenancy</artifactId>
+        <version>${forwardmeasure-jpa.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.jpa</groupId>
         <artifactId>forwardmeasure-jpa-liquibase</artifactId>
         <version>${forwardmeasure-jpa.version}</version>
       </dependency>
@@ -673,6 +678,13 @@
           <version>${fabric8.docker.version}</version>
           <configuration>
             <skipPush>${container-image.skip.push}</skipPush>
+            <images>
+              <image>
+                <build>
+                  <cleanup>none</cleanup>
+                </build>
+              </image>
+            </images>
           </configuration>
         </plugin>
         <plugin>

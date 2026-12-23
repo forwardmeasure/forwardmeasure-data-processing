@@ -21,6 +21,10 @@
     </dependency>
     <dependency>
       <groupId>com.forwardmeasure.jpa</groupId>
+      <artifactId>forwardmeasure-jpa-tenancy</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.jpa</groupId>
       <artifactId>forwardmeasure-jpa-liquibase</artifactId>
     </dependency>
     <dependency>

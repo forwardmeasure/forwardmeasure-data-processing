@@ -63,29 +63,33 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
   @Column(name = "spec_digest", nullable = false, updatable = false, length = 64)
   private String specDigest;
 
-  @Column(name = "request_fingerprint", updatable = false, length = 64)
+  @Column(name = "request_fingerprint", nullable = false, updatable = false, length = 64)
   private String requestFingerprint;
 
-  @Column(name = "pipeline_yaml", updatable = false, columnDefinition = "text")
+  @Column(name = "pipeline_yaml", nullable = false, updatable = false, columnDefinition = "text")
   private String pipelineYaml;
 
-  @Column(name = "resolved_schemas_json", updatable = false, columnDefinition = "text")
+  @Column(
+      name = "resolved_schemas_json",
+      nullable = false,
+      updatable = false,
+      columnDefinition = "text")
   private String resolvedSchemasJson;
 
   @Enumerated(EnumType.STRING)
-  @Column(name = "delivery", updatable = false, length = 32)
+  @Column(name = "delivery", nullable = false, updatable = false, length = 32)
   private DeliverySemantics delivery;
 
-  @Column(name = "parallelism", updatable = false)
+  @Column(name = "parallelism", nullable = false, updatable = false)
   private Integer parallelism;
 
-  @Column(name = "error_output", updatable = false, length = 128)
+  @Column(name = "error_output", nullable = false, updatable = false, length = 128)
   private String errorOutput;
 
-  @Column(name = "max_error_ratio", updatable = false)
+  @Column(name = "max_error_ratio", nullable = false, updatable = false)
   private Double maxErrorRatio;
 
-  @Column(name = "include_offending_value", updatable = false)
+  @Column(name = "include_offending_value", nullable = false, updatable = false)
   private Boolean includeOffendingValue;
 
   @Enumerated(EnumType.STRING)
@@ -112,32 +116,6 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
   private String message;
 
   public PipelineRunEntity() {}
-
-  public static PipelineRunEntity create(
-      String tenantId,
-      String correlationId,
-      String pipelineName,
-      ExecutionMode executionMode,
-      String specDigest,
-      RunState state,
-      String message) {
-    return create(
-        tenantId,
-        correlationId,
-        pipelineName,
-        executionMode,
-        specDigest,
-        specDigest,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        null,
-        state,
-        message);
-  }
 
   public static PipelineRunEntity create(
       String tenantId,

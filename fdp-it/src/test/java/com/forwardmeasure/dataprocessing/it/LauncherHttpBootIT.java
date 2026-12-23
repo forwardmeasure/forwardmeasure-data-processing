@@ -80,19 +80,14 @@ class LauncherHttpBootIT {
   @Test
   void bootsAllThreePackagedLaunchersAgainstPostgresAndExercisesFullHttpContract()
       throws Exception {
-    // 1. Migrate with admin role, then restrict runtime role fdp_app to non-superuser DML only
-    FdpMigrationsMain.migrate(
-        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), "fdp");
-    try (Connection conn =
-            DriverManager.getConnection(
-                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        Statement st = conn.createStatement()) {
-      st.execute(
-          "CREATE ROLE fdp_app LOGIN PASSWORD 'fdp_app_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE");
-      st.execute("GRANT USAGE ON SCHEMA fdp TO fdp_app");
-      st.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fdp TO fdp_app");
-      st.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fdp TO fdp_app");
-    }
+    // 1. Migrate with admin role, creating/rotating non-superuser DML-only runtime role fdp_app
+    FdpMigrationsMain.migrateAsAdministrator(
+        POSTGRES.getJdbcUrl(),
+        POSTGRES.getUsername(),
+        POSTGRES.getPassword(),
+        "fdp_app",
+        "fdp_app_pw",
+        "fdp");
 
     // 2. Real RS256 OIDC + AuthZEN HTTP server (zero Mockito)
     KeyPair kp = generateRsa();

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
@@ -27,6 +28,14 @@ final class ScheduledPipelineRunDispatcherTest {
             "worldcheck-import",
             ExecutionMode.BOUNDED,
             "a".repeat(64),
+            "b".repeat(64),
+            "pipeline:\n  transforms: []\n",
+            "{}",
+            DeliverySemantics.AT_LEAST_ONCE,
+            1,
+            "dlq",
+            0.0,
+            false,
             RunState.ACCEPTED,
             "accepted");
     run.recordDispatched("DataPipeline", "dp-1", "uid-1", "job-1");
