@@ -76,6 +76,7 @@
     <jakarta-transaction.version>2.0.1</jakarta-transaction.version>
     <jakarta-inject.version>2.0.1</jakarta-inject.version>
     <forwardmeasure-java-core.version>1.1.0</forwardmeasure-java-core.version>
+    <forwardmeasure-java-parent.version>1.1.0</forwardmeasure-java-parent.version>
     <forwardmeasure-authzen.version>1.1.0</forwardmeasure-authzen.version>
     <forwardmeasure-jpa.version>1.1.0</forwardmeasure-jpa.version>
     <hibernate.version>7.4.5.Final</hibernate.version>
@@ -789,6 +790,27 @@
       <properties>
         <container-image.build>true</container-image.build>
       </properties>
+      <build>
+        <plugins>
+          <!-- Every module says what image it builds, or that it builds none, before anything is
+               built, as every forwardmeasure-java-parent module does: forwardmeasure-platform's
+               build.sh records, and pins by digest, only the images these records expect. -->
+          <plugin>
+            <groupId>com.forwardmeasure.build</groupId>
+            <artifactId>forwardmeasure-java-policy-maven-plugin</artifactId>
+            <version>${forwardmeasure-java-parent.version}</version>
+            <executions>
+              <execution>
+                <id>image-expectation</id>
+                <phase>validate</phase>
+                <goals>
+                  <goal>image-expectation</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
     </profile>
     <profile>
       <id>push-container-image</id>
