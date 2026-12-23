@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
+import com.forwardmeasure.dataprocessing.api.ErrorRecord;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.FdpProblems;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.compiler.FdpCompiler;
+import com.forwardmeasure.dataprocessing.compiler.FdpCoreBindings;
 import com.forwardmeasure.dataprocessing.compiler.PayloadTransformStep;
 import com.forwardmeasure.dataprocessing.connectors.files.FdpFileBindings;
 import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
@@ -153,7 +155,18 @@ class FdpPlannerAndCompilerTest {
                   output: dlq
         """;
 
-    FdpExecutionPlan plan = new FdpPlanner().plan(spec("cm-load", ExecutionMode.BOUNDED, yaml));
+    FdpExecutionPlan plan =
+        new FdpPlanner()
+            .plan(
+                new PipelineSpec(
+                    FdpPlanner.API_VERSION,
+                    "cm-load",
+                    "tenant-a",
+                    ExecutionMode.BOUNDED,
+                    DeliverySemantics.AT_LEAST_ONCE,
+                    new ErrorPolicy("dlq", 0.5, true),
+                    2,
+                    yaml));
     CompiledPipeline compiled =
         FdpCompiler.withBindings(FdpFileBindings.all(tempDir))
             .compile(plan, FdpFlinkRuntime.optionsFor(plan, "[local]", 5_000L));
@@ -172,17 +185,45 @@ class FdpPlannerAndCompilerTest {
     });
     PAssert.that(dlq).satisfies(rows -> {
       int count = 0;
+      var mapper = FdpCoreBindings.errorObjectMapper();
       for (Row r : rows) {
         count++;
         String err = r.getValue("error_message").toString();
-        assertTrue(err.contains("ENUM_VALUE_INVALID"), err);
-        assertTrue(err.contains("mystery_kind"), err);
+        try {
+          ErrorRecord rec = mapper.readValue(err, ErrorRecord.class);
+          assertEquals("Check", rec.stage());
+          assertEquals("ENUM_VALUE_INVALID", rec.reasonCode());
+          assertEquals("KIND", rec.fieldPath());
+          assertEquals("mystery_kind", rec.offendingValue());
+        } catch (Exception e) {
+          throw new AssertionError("DLQ payload is not a valid ErrorRecord: " + err, e);
+        }
       }
       assertEquals(1, count);
       return null;
     });
 
     assertEquals(PipelineResult.State.DONE, compiled.pipeline().run().waitUntilFinish());
+
+    // Same 1/3 (33.3%) failure rate MUST fail when ErrorPolicy.max_error_ratio is 0.05
+    FdpExecutionPlan strictPlan =
+        new FdpPlanner().plan(spec("cm-load-strict-ratio", ExecutionMode.BOUNDED, yaml));
+    CompiledPipeline strictCompiled =
+        FdpCompiler.withBindings(FdpFileBindings.all(tempDir))
+            .compile(strictPlan, FdpFlinkRuntime.optionsFor(strictPlan, "[local]", 5_000L));
+    Exception ratioEx =
+        assertThrows(
+            Exception.class, () -> strictCompiled.pipeline().run().waitUntilFinish());
+    String causeChain = collectMessages(ratioEx);
+    assertTrue(causeChain.contains("max_error_ratio exceeded"), causeChain);
+  }
+
+  private static String collectMessages(Throwable t) {
+    StringBuilder sb = new StringBuilder();
+    for (Throwable cur = t; cur != null; cur = cur.getCause()) {
+      sb.append(cur.getMessage()).append(" | ");
+    }
+    return sb.toString();
   }
 
   @Test

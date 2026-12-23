@@ -12,9 +12,6 @@
   <artifactId>fdp-connectors-opensearch</artifactId>
   <name>forwardmeasure-data-processing :: Connectors :: OpenSearch</name>
   <description>Specialized OpenSearch sink on JDK HttpClient (zero heavy SDK bloat): pre-flight ensureIndex with custom analyzers/strict mappings, private CA PEM TLS, secret:// credentials, batched NDJSON _bulk writes with idempotent _id, and per-item DLQ routing.</description>
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>

@@ -15,10 +15,6 @@
   <name>forwardmeasure-data-processing :: Bindings :: Micronaut</name>
   <description>Thin Micronaut wiring over unmodified fdp-launcher and fdp-launcher-jpa.</description>
 
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
-
   <dependencyManagement>
     <dependencies>
       <dependency>
@@ -74,6 +70,10 @@
     <dependency>
       <groupId>io.micronaut.security</groupId>
       <artifactId>micronaut-security-jwt</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>io.micronaut.data</groupId>
+      <artifactId>micronaut-data-hibernate-jpa</artifactId>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

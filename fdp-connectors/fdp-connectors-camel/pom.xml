@@ -12,9 +12,6 @@
   <artifactId>fdp-connectors-camel</artifactId>
   <name>forwardmeasure-data-processing :: Connectors :: Camel (Kamelets &amp; Micro-Routes)</name>
   <description>Apache Camel Kamelet connector modeling every source/sink as a schema-validated micro-route (pre_steps -> kamelet/endpoint -> post_steps) with pure-Java jq (JSON) and Saxon XSLT 3.0 (XML) payload steps, Kamelet allowlist, optional cloud/format profiles (aws, azure, gcp, sftp, parquet, all-kamelets), secret:// enforcement, and allowedRoot file confinement.</description>
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>

@@ -12,6 +12,7 @@ import com.forwardmeasure.dataprocessing.cep.CepRuleSpec;
 import com.forwardmeasure.dataprocessing.cep.FdpCepYamlBridge;
 import com.forwardmeasure.dataprocessing.cep.FlinkCepNfaCompiler;
 import com.forwardmeasure.dataprocessing.cep.FlinkCepNfaCompiler.TransactionEvent;
+import com.forwardmeasure.dataprocessing.cep.GenericSequenceRuleSpec;
 import com.forwardmeasure.dataprocessing.cep.MatchRecognizeSqlCompiler;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
@@ -190,5 +191,89 @@ class FdpCepIT {
         .executeAndCollect()
         .forEachRemaining(alerts::add);
     assertEquals(List.of("a1:DE"), alerts);
+  }
+
+  @Test
+  void executesGeneralizedMultiStepSequenceAndEmitsDeterministicCloudEvent() throws Exception {
+    String yaml =
+        """
+        pipeline:
+          transforms:
+            - type: Create
+              name: Events
+              config:
+                elements:
+                  - {account_id: "u1", kind: "login_fail", amount: 0}
+            - type: DetectPattern
+              name: AccountTakeover
+              input: Events
+              config:
+                rule_id: "ato-v1"
+                rule_version: "2.0.0"
+                partition_key: "account_id"
+                within: "5m"
+                max_states_per_key: 200
+                steps:
+                  - name: fail_login
+                    quantifier: {min: 2, max: 3}
+                    where: {field: "kind", op: "eq", value: "login_fail"}
+                  - name: large_transfer
+                    quantifier: {min: 1, max: 1}
+                    where: {field: "amount", op: "gte", value: "5000"}
+        """;
+    PipelineSpec apiSpec =
+        new PipelineSpec(
+            FdpPlanner.API_VERSION,
+            "cep-generic-seq",
+            "tenant-a",
+            ExecutionMode.CONTINUOUS,
+            DeliverySemantics.AT_LEAST_ONCE,
+            new ErrorPolicy("dlq", 0.0, false),
+            1,
+            yaml);
+    FdpExecutionPlan plan = new FdpPlanner().plan(apiSpec);
+    GenericSequenceRuleSpec rule = FdpCepYamlBridge.genericFromPlan(plan);
+
+    StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+    env.setParallelism(1);
+    long base = 1_700_000_000_000L;
+    List<Map<String, Object>> events =
+        List.of(
+            Map.of("account_id", "u1", "kind", "login_fail", "amount", 0, "ts", base + 1_000),
+            Map.of("account_id", "u1", "kind", "login_fail", "amount", 0, "ts", base + 2_000),
+            Map.of("account_id", "u1", "kind", "wire", "amount", 7500, "ts", base + 3_000),
+            Map.of("account_id", "u2", "kind", "login_fail", "amount", 0, "ts", base + 1_000),
+            Map.of("account_id", "u2", "kind", "wire", "amount", 9000, "ts", base + 2_000));
+
+    DataStream<Map<String, Object>> stream =
+        env.fromData(events)
+            .assignTimestampsAndWatermarks(
+                WatermarkStrategy.<Map<String, Object>>forMonotonousTimestamps()
+                    .withTimestampAssigner((e, ts) -> ((Number) e.get("ts")).longValue()))
+            .keyBy(e -> String.valueOf(e.get("account_id")));
+
+    List<String> cloudEvents = new ArrayList<>();
+    CEP.pattern(stream, rule.compilePattern())
+        .select(
+            (PatternSelectFunction<Map<String, Object>, String>)
+                match -> {
+                  String key = String.valueOf(match.get("large_transfer").get(0).get("account_id"));
+                  Instant start =
+                      Instant.ofEpochMilli(
+                          ((Number) match.get("fail_login").get(0).get("ts")).longValue());
+                  Instant end =
+                      Instant.ofEpochMilli(
+                          ((Number) match.get("large_transfer").get(0).get("ts")).longValue());
+                  return rule.toCloudEventJson(key, start, end, match);
+                })
+        .executeAndCollect()
+        .forEachRemaining(cloudEvents::add);
+
+    assertEquals(1, cloudEvents.size());
+    var ce = new com.fasterxml.jackson.databind.ObjectMapper().readTree(cloudEvents.get(0));
+    assertEquals("1.0", ce.path("specversion").asText());
+    assertEquals("com.forwardmeasure.cep.match", ce.path("type").asText());
+    assertEquals("u1", ce.path("subject").asText());
+    assertEquals(64, ce.path("id").asText().length());
   }
 }

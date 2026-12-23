@@ -202,6 +202,7 @@ class ThreeUrlIngestionPipelineIT {
     assertEquals(64, plan.resolvedSchemas().get(inputSchemaUrl).sha256().length());
     assertEquals(64, plan.resolvedSchemas().get(outputSchemaUrl).sha256().length());
 
+    FdpOpenSearchBindings.provisionAll(plan.beamPlan().nodes(), secrets, schemaResolver, null);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all(schemaResolver));
     bindings.putAll(FdpFileBindings.all(tempDir));
     bindings.putAll(FdpCamelBindings.all(secrets));

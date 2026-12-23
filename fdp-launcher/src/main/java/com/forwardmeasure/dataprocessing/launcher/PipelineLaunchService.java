@@ -47,7 +47,6 @@ import java.util.UUID;
  * </ul>
  */
 @Singleton
-@Transactional
 public class PipelineLaunchService {
 
   public static final class CorrelationIdReusedException extends RuntimeException {
@@ -93,6 +92,7 @@ public class PipelineLaunchService {
         plan.specDigest(), plan.executionMode(), plan.loweringBackend(), plan.containsCep());
   }
 
+  @Transactional
   public RunAccepted admit(ActiveOrganization organization, LaunchRequest request) {
     Objects.requireNonNull(organization, "organization");
     Objects.requireNonNull(request, "request");
@@ -139,20 +139,26 @@ public class PipelineLaunchService {
             spec.errors().includeOffendingValue(),
             RunState.ACCEPTED,
             "Admitted for " + plan.loweringBackend() + " (dispatch pending)");
-    try {
-      runs.persistAndFlush(created);
-      return toAccepted(created, false);
-    } catch (PersistenceException conflict) {
-      // Concurrent replay race recovery: return winning admission if fingerprints match
-      Optional<PipelineRunEntity> winner =
-          runs.findByCorrelationId(tenantId, request.correlationId());
-      if (winner.isPresent()) {
-        return replayOrConflict(winner.get(), request.correlationId(), requestFingerprint);
-      }
-      throw conflict;
-    }
+    // Let PersistenceException propagate so the container rolls back the aborted PostgreSQL TX;
+    // PipelineRunResource retries lookup in a fresh transaction via findExistingReplay(...).
+    runs.persistAndFlush(created);
+    return toAccepted(created, false);
   }
 
+  /** Looks up the winning admission in a fresh transaction after a concurrent unique-key race. */
+  @Transactional(Transactional.TxType.REQUIRES_NEW)
+  public Optional<RunAccepted> findExistingReplay(
+      ActiveOrganization organization, LaunchRequest request) {
+    Objects.requireNonNull(organization, "organization");
+    Objects.requireNonNull(request, "request");
+    PipelineSpec spec = Objects.requireNonNull(request.spec(), "spec");
+    String tenantId = enforceTenantMatchesOrg(organization, spec);
+    String requestFingerprint = SpecDigest.sha256(spec);
+    return runs.findByCorrelationId(tenantId, request.correlationId())
+        .map(prev -> replayOrConflict(prev, request.correlationId(), requestFingerprint));
+  }
+
+  @Transactional
   public Optional<RunStatus> status(ActiveOrganization organization, String runUuid) {
     Objects.requireNonNull(organization, "organization");
     authorization.requireAuthorized(
@@ -170,6 +176,7 @@ public class PipelineLaunchService {
         .map(PipelineLaunchService::toStatus);
   }
 
+  @Transactional
   public boolean cancel(ActiveOrganization organization, String runUuid) {
     Objects.requireNonNull(organization, "organization");
     authorization.requireAuthorized(

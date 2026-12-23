@@ -234,6 +234,7 @@ public final class FdpCamelBindings {
                             errTag,
                             errSchema))
                     .withOutputTags(mainTag, TupleTagList.of(errTag)));
+        tuple.get(mainTag).setRowSchema(input.getSchema());
         Map<String, PCollection<Row>> outputs = new LinkedHashMap<>();
         outputs.put(errPort, tuple.get(errTag).setRowSchema(errSchema));
         return outputs;

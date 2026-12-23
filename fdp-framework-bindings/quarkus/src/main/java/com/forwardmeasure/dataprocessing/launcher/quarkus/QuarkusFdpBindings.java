@@ -1,15 +1,11 @@
 package com.forwardmeasure.dataprocessing.launcher.quarkus;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.forwardmeasure.authzen.ActiveOrganizationProvider;
 import com.forwardmeasure.authzen.AuthorizationService;
 import com.forwardmeasure.authzen.client.AuthzenAuthorizationFactory;
 import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
-import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
-import com.forwardmeasure.dataprocessing.launcher.PipelineRunResource;
-import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import io.quarkus.arc.profile.UnlessBuildProfile;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -18,6 +14,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -46,12 +43,11 @@ public class QuarkusFdpBindings {
       SecretResolver secrets,
       @ConfigProperty(name = "fdp.schemas.allowed-root", defaultValue = "/etc/fdp/schemas")
           String allowedRoot,
-      @ConfigProperty(name = "fdp.schemas.allowed-hosts", defaultValue = "")
-          String allowedHostsRaw,
+      @ConfigProperty(name = "fdp.schemas.allowed-hosts") Optional<String> allowedHostsRaw,
       @ConfigProperty(name = "fdp.schemas.apicurio-plain-http", defaultValue = "false")
           boolean apicurioPlainHttp) {
     Set<String> hosts =
-        Arrays.stream(allowedHostsRaw.split(","))
+        Arrays.stream(allowedHostsRaw.orElse("").split(","))
             .map(String::trim)
             .filter(s -> !s.isEmpty())
             .collect(Collectors.toUnmodifiableSet());
@@ -89,19 +85,5 @@ public class QuarkusFdpBindings {
         decisionTtl,
         cacheEntries,
         policyVersion);
-  }
-
-  @Produces
-  @ApplicationScoped
-  PipelineLaunchService pipelineLaunchService(
-      FdpPlanner planner, PipelineRunRepository runs, AuthorizationService authorization) {
-    return new PipelineLaunchService(planner, runs, authorization);
-  }
-
-  @Produces
-  @ApplicationScoped
-  PipelineRunResource pipelineRunResource(
-      PipelineLaunchService service, ActiveOrganizationProvider organizations) {
-    return new PipelineRunResource(service, organizations);
   }
 }

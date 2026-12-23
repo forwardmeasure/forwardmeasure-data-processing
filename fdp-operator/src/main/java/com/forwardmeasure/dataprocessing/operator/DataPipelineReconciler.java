@@ -91,10 +91,14 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
                 + "'");
       }
 
+      String specName =
+          (crSpec.getPipelineName() != null && !crSpec.getPipelineName().isBlank())
+              ? crSpec.getPipelineName()
+              : name;
       PipelineSpec apiSpec =
           new PipelineSpec(
               FdpPlanner.API_VERSION,
-              name,
+              specName,
               crSpec.getTenantId(),
               ExecutionMode.valueOf(crSpec.getExecutionMode()),
               DeliverySemantics.valueOf(crSpec.getDelivery()),

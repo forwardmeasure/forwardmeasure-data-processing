@@ -18,12 +18,17 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.glassfish.jersey.server.ResourceConfig;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.jersey.autoconfigure.ResourceConfigCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * Thin Spring wiring over the unmodified, framework-neutral {@link PipelineLaunchService}, {@link
@@ -102,5 +107,29 @@ public class SpringFdpBindingsConfiguration {
   PipelineRunResource pipelineRunResource(
       PipelineLaunchService service, ActiveOrganizationProvider organizations) {
     return new PipelineRunResource(service, organizations);
+  }
+
+  @Bean
+  ResourceConfig resourceConfig() {
+    return new ResourceConfig();
+  }
+
+  @Bean
+  ResourceConfigCustomizer fdpResourceConfigCustomizer(PipelineRunResource resource) {
+    return config -> config.register(resource);
+  }
+
+  @Bean
+  SecurityFilterChain fdpSecurity(HttpSecurity http) throws Exception {
+    return http.csrf(csrf -> csrf.disable())
+        .authorizeHttpRequests(
+            requests ->
+                requests
+                    .requestMatchers("/actuator/health/**")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+        .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
+        .build();
   }
 }

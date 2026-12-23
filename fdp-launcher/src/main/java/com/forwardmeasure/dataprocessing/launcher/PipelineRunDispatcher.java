@@ -4,7 +4,6 @@ import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import jakarta.inject.Inject;
-import jakarta.inject.Singleton;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Objects;
@@ -16,7 +15,6 @@ import java.util.Objects;
  * {@link ClusterDispatchPort} (implemented in Kubernetes by creating/deleting {@code DataPipeline}
  * CRs).
  */
-@Singleton
 @Transactional
 public class PipelineRunDispatcher {
 

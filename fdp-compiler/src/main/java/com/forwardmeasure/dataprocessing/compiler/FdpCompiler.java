@@ -51,10 +51,19 @@ public final class FdpCompiler {
               + "; lower with fdp-cep (FdpCepYamlBridge) instead of Beam FlinkRunner");
     }
     Map<String, NodeBinding> effective = new LinkedHashMap<>(bindings);
+    double maxErrorRatio =
+        plan.spec() != null && plan.spec().errors() != null
+            ? plan.spec().errors().maxErrorRatio()
+            : 1.0;
+    // Enforce plan-level ErrorPolicy.max_error_ratio on core validating/transforming bindings
+    effective.put("ValidateContract", FdpCoreBindings.validateContract(maxErrorRatio));
+    effective.put("TransformPayload", FdpCoreBindings.transformPayload(maxErrorRatio));
     // If plan resolved schemas at admission, ensure ValidateJsonSchema serves ONLY pinned bytes
     if (!plan.resolvedSchemas().isEmpty()) {
       SchemaResolver pinned = pinnedResolverFor(plan);
-      effective.put("ValidateJsonSchema", FdpCoreBindings.validateJsonSchema(pinned));
+      effective.put("ValidateJsonSchema", FdpCoreBindings.validateJsonSchema(pinned, maxErrorRatio));
+    } else if (effective.containsKey("ValidateJsonSchema")) {
+      effective.put("ValidateJsonSchema", FdpCoreBindings.validateJsonSchema(null, maxErrorRatio));
     }
     return new PipelineCompiler(effective).compile(plan.beamPlan(), options).orThrow();
   }

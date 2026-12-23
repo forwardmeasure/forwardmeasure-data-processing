@@ -71,4 +71,46 @@ public final class FdpCepYamlBridge {
   public static String compileSqlFromPlan(FdpExecutionPlan plan) {
     return MatchRecognizeSqlCompiler.compileStructuringQuery(fromPlan(plan));
   }
+
+  /** Maps a validated multi-step {@code DetectPattern} YAML node to a {@link GenericSequenceRuleSpec}. */
+  public static GenericSequenceRuleSpec genericFromPlan(FdpExecutionPlan plan) {
+    Objects.requireNonNull(plan, "plan");
+    if (!plan.containsCep() || plan.cepNodeNames().isEmpty()) {
+      throw new IllegalArgumentException("Plan contains no DetectPattern CEP node");
+    }
+    String nodeName = plan.cepNodeNames().get(0);
+    PlannedNode node =
+        plan.beamPlan().nodes().stream()
+            .filter(n -> nodeName.equals(n.nodeId()))
+            .findFirst()
+            .orElseThrow(
+                () -> new IllegalStateException("CEP node not found in plan: " + nodeName));
+    JsonNode cfg = node.config();
+    Duration within = FdpPlanner.parseBoundedDuration(cfg.path("within").asText(""), node.nodeId());
+    int maxStates = cfg.path("max_states_per_key").asInt(1000);
+    JsonNode stepsNode = cfg.path("steps");
+    if (!stepsNode.isArray() || stepsNode.isEmpty()) {
+      throw new IllegalArgumentException("DetectPattern requires at least one step");
+    }
+    java.util.List<GenericSequenceRuleSpec.StepSpec> steps = new java.util.ArrayList<>();
+    for (JsonNode s : stepsNode) {
+      JsonNode quant = s.path("quantifier");
+      int min = quant.path("min").asInt(1);
+      int max = quant.path("max").asInt(min);
+      JsonNode where = s.path("where");
+      String field = where.path("field").asText(null);
+      String op = where.path("op").asText(null);
+      String value = where.path("value").isMissingNode() ? null : where.path("value").asText();
+      steps.add(
+          new GenericSequenceRuleSpec.StepSpec(
+              s.path("name").asText("step_" + steps.size()), min, max, field, op, value));
+    }
+    return new GenericSequenceRuleSpec(
+        cfg.path("rule_id").asText(node.nodeId()),
+        cfg.path("rule_version").asText("1.0.0"),
+        cfg.path("partition_key").asText("account_id"),
+        within,
+        maxStates,
+        steps);
+  }
 }

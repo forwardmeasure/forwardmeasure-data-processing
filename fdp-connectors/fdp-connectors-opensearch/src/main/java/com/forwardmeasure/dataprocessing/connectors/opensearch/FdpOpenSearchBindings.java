@@ -6,6 +6,7 @@ import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretRef;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
+import com.forwardmeasure.dataprocessing.compiler.FdpCoreBindings;
 import com.forwardmeasure.dataprocessing.compiler.JsonSchemaValidatorSupport;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -136,8 +137,8 @@ public final class FdpOpenSearchBindings {
             && outputSchemaJson.contains("\"mappings\"")) {
           settingsJson = outputSchemaJson;
         }
-        if (settingsJson != null) {
-          // Resolve temporarily only for pre-flight index creation; never retained on DoFn
+        if (settingsJson != null && cfg.path("ensure_index_on_compile").asBoolean(false)) {
+          // Side-effecting index provisioning is opt-in during compile; prefer explicit provisionAll()
           String authHeader =
               basicAuthHeader(
                   resolveRefOrLiteralUser(usernameRef, secrets),
@@ -161,12 +162,14 @@ public final class FdpOpenSearchBindings {
         String payloadField =
             detectPayloadField(input.getSchema(), cfg.path("payload_field").asText(""));
         String errPort = node.declaredErrorOutput();
+        boolean includeOffending = cfg.path("include_offending_value").asBoolean(true);
         if (errPort == null) {
           input
               .apply(
                   node.beamLabel(),
                   ParDo.of(
                       new BulkWriteDoFn(
+                          node.nodeId(),
                           baseUrl,
                           index,
                           idField,
@@ -175,6 +178,7 @@ public final class FdpOpenSearchBindings {
                           batchSize,
                           maxBatchBytes,
                           maxRetries,
+                          includeOffending,
                           usernameRef,
                           passwordRef,
                           caPemRef,
@@ -194,6 +198,7 @@ public final class FdpOpenSearchBindings {
                 node.beamLabel(),
                 ParDo.of(
                         new BulkWriteDoFn(
+                            node.nodeId(),
                             baseUrl,
                             index,
                             idField,
@@ -202,6 +207,7 @@ public final class FdpOpenSearchBindings {
                             batchSize,
                             maxBatchBytes,
                             maxRetries,
+                            includeOffending,
                             usernameRef,
                             passwordRef,
                             caPemRef,
@@ -210,11 +216,55 @@ public final class FdpOpenSearchBindings {
                             errTag,
                             errSchema))
                     .withOutputTags(mainTag, TupleTagList.of(errTag)));
+        tuple.get(mainTag).setRowSchema(input.getSchema());
         Map<String, PCollection<Row>> outputs = new LinkedHashMap<>();
         outputs.put(errPort, tuple.get(errTag).setRowSchema(errSchema));
         return outputs;
       }
     };
+  }
+
+  /**
+   * Explicit post-validation provisioning step: creates absent indexes or verifies mapping
+   * compatibility for every {@code WriteToOpenSearch} node in {@code nodes} before graph
+   * compilation (Codex §F — keeps {@code apply()} free of network side effects by default).
+   */
+  public static void provisionAll(
+      Collection<PlannedNode> nodes,
+      SecretResolver secrets,
+      SchemaResolver schemaResolver,
+      Path allowedSettingsRoot) {
+    for (PlannedNode node : nodes) {
+      if (!"WriteToOpenSearch".equals(node.type())) {
+        continue;
+      }
+      JsonNode cfg = node.config();
+      String baseUrl = requireNonBlank(cfg, "url", node.nodeId());
+      if (baseUrl.endsWith("/")) {
+        baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+      }
+      String index = requireNonBlank(cfg, "index", node.nodeId());
+      String usernameRef = cfg.path("username").asText("");
+      String passwordRef = cfg.path("password").asText("");
+      String caPemRef = cfg.path("ca_certificate").asText("");
+      requireSecretRefIfPresent(passwordRef, "password", node.nodeId());
+      requireSecretRefIfPresent(caPemRef, "ca_certificate", node.nodeId());
+      String outputSchemaJson = resolveOutputSchemaJson(cfg, schemaResolver, node.nodeId());
+      String settingsJson = loadSettingsJson(cfg, node.nodeId(), allowedSettingsRoot);
+      if (settingsJson == null
+          && outputSchemaJson != null
+          && outputSchemaJson.contains("\"mappings\"")) {
+        settingsJson = outputSchemaJson;
+      }
+      if (settingsJson != null) {
+        String authHeader =
+            basicAuthHeader(
+                resolveRefOrLiteralUser(usernameRef, secrets),
+                resolveRefOnly(passwordRef, secrets));
+        String caPem = resolveRefOnly(caPemRef, secrets);
+        ensureIndex(baseUrl, index, settingsJson, authHeader, caPem);
+      }
+    }
   }
 
   public static void ensureIndex(
@@ -464,6 +514,7 @@ public final class FdpOpenSearchBindings {
   }
 
   private static final class BulkWriteDoFn extends DoFn<Row, Row> implements Serializable {
+    private final String stage;
     private final String baseUrl;
     private final String index;
     private final String idField;
@@ -472,6 +523,7 @@ public final class FdpOpenSearchBindings {
     private final int batchSize;
     private final int maxBatchBytes;
     private final int maxRetries;
+    private final boolean includeOffending;
     private final String usernameRef;
     private final String passwordRef;
     private final String caPemRef;
@@ -488,6 +540,7 @@ public final class FdpOpenSearchBindings {
     private transient int pendingBytes;
 
     BulkWriteDoFn(
+        String stage,
         String baseUrl,
         String index,
         String idField,
@@ -496,6 +549,7 @@ public final class FdpOpenSearchBindings {
         int batchSize,
         int maxBatchBytes,
         int maxRetries,
+        boolean includeOffending,
         String usernameRef,
         String passwordRef,
         String caPemRef,
@@ -503,6 +557,7 @@ public final class FdpOpenSearchBindings {
         TupleTag<Row> mainTag,
         TupleTag<Row> errTag,
         Schema errSchema) {
+      this.stage = stage;
       this.baseUrl = baseUrl;
       this.index = index;
       this.idField = idField;
@@ -511,6 +566,7 @@ public final class FdpOpenSearchBindings {
       this.batchSize = batchSize;
       this.maxBatchBytes = maxBatchBytes;
       this.maxRetries = maxRetries;
+      this.includeOffending = includeOffending;
       this.usernameRef = usernameRef;
       this.passwordRef = passwordRef;
       this.caPemRef = caPemRef;
@@ -527,7 +583,7 @@ public final class FdpOpenSearchBindings {
           basicAuthHeader(
               resolveRefOrLiteralUser(usernameRef, secrets), resolveRefOnly(passwordRef, secrets));
       this.client = createHttpClient(caPem);
-      this.mapper = new ObjectMapper();
+      this.mapper = FdpCoreBindings.errorObjectMapper();
       this.validator =
           validationSchemaJson == null
               ? null
@@ -743,14 +799,23 @@ public final class FdpOpenSearchBindings {
     }
 
     private Row toErrorRow(Row row, String reason) {
+      String json =
+          FdpCoreBindings.serializeErrorRecord(
+              mapper,
+              stage,
+              "OPENSEARCH_BULK_REJECTED",
+              null,
+              reason,
+              row.toString(),
+              includeOffending);
       Row.Builder err = Row.withSchema(errSchema);
       for (Schema.Field field : errSchema.getFields()) {
         if ("error_message".equals(field.getName())
             || "error".equals(field.getName())
             || "reason".equals(field.getName())) {
-          err.addValue(reason);
-        } else if ("failed_record".equals(field.getName())) {
-          err.addValue(row.toString());
+          err.addValue(json);
+        } else if ("failed_record".equals(field.getName()) || "raw_record".equals(field.getName())) {
+          err.addValue(includeOffending ? row.toString() : null);
         } else if (row.getSchema().hasField(field.getName())) {
           err.addValue(row.getValue(field.getName()));
         } else {

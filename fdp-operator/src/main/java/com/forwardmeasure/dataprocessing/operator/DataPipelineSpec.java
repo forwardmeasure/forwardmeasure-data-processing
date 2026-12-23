@@ -6,6 +6,7 @@ import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 /** Spec section of the {@code DataPipeline} Kubernetes custom resource. */
 public class DataPipelineSpec {
   private String runId;
+  private String pipelineName;
   private String tenantId;
   private String executionMode = ExecutionMode.BOUNDED.name();
   private String delivery = DeliverySemantics.AT_LEAST_ONCE.name();
@@ -30,6 +31,14 @@ public class DataPipelineSpec {
 
   public void setRunId(String runId) {
     this.runId = runId;
+  }
+
+  public String getPipelineName() {
+    return pipelineName;
+  }
+
+  public void setPipelineName(String pipelineName) {
+    this.pipelineName = pipelineName;
   }
 
   public String getTenantId() {

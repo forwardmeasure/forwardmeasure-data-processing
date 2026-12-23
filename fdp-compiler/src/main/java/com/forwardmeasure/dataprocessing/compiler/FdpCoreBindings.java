@@ -2,10 +2,14 @@ package com.forwardmeasure.dataprocessing.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.forwardmeasure.dataprocessing.api.ErrorRecord;
 import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import java.io.Serializable;
-import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -48,12 +52,69 @@ public final class FdpCoreBindings {
   }
 
   public static Map<String, NodeBinding> all(SchemaResolver schemaResolver) {
+    return all(schemaResolver, 1.0);
+  }
+
+  public static Map<String, NodeBinding> all(SchemaResolver schemaResolver, double maxErrorRatio) {
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(CoreBindings.standard());
     add(bindings, normalizeFields());
-    add(bindings, validateContract());
-    add(bindings, transformPayload());
-    add(bindings, validateJsonSchema(schemaResolver));
+    add(bindings, validateContract(maxErrorRatio));
+    add(bindings, transformPayload(maxErrorRatio));
+    add(bindings, validateJsonSchema(schemaResolver, maxErrorRatio));
     return bindings;
+  }
+
+  /** Creates a Jackson {@link ObjectMapper} configured for generated {@link ErrorRecord} JSON. */
+  public static ObjectMapper errorObjectMapper() {
+    return new ObjectMapper()
+        .registerModule(new JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+  }
+
+  /** Serializes a canonical generated {@link ErrorRecord} honoring {@code includeOffending}. */
+  public static String serializeErrorRecord(
+      ObjectMapper mapper,
+      String stage,
+      String reasonCode,
+      String fieldPath,
+      String offendingValue,
+      String rawRecord,
+      boolean includeOffending) {
+    ErrorRecord rec =
+        new ErrorRecord(
+            stage,
+            reasonCode,
+            fieldPath,
+            includeOffending ? offendingValue : null,
+            includeOffending ? rawRecord : null,
+            OffsetDateTime.now(ZoneOffset.UTC));
+    try {
+      return mapper.writeValueAsString(rec);
+    } catch (Exception ex) {
+      throw new IllegalStateException("Failed to serialize ErrorRecord", ex);
+    }
+  }
+
+  static void checkErrorRatio(
+      String stage, long total, long errors, double maxErrorRatio, boolean finalCheck) {
+    if (maxErrorRatio >= 1.0 || total == 0 || errors == 0) {
+      return;
+    }
+    if (!finalCheck && total < 20) {
+      return;
+    }
+    double ratio = (double) errors / (double) total;
+    if (ratio > maxErrorRatio) {
+      throw new IllegalStateException(
+          String.format(
+              Locale.ROOT,
+              "ErrorPolicy max_error_ratio exceeded at '%s': %.4f (%d/%d) > %.4f",
+              stage,
+              ratio,
+              errors,
+              total,
+              maxErrorRatio));
+    }
   }
 
   private static void add(Map<String, NodeBinding> map, NodeBinding binding) {
@@ -104,6 +165,10 @@ public final class FdpCoreBindings {
   }
 
   public static NodeBinding validateContract() {
+    return validateContract(1.0);
+  }
+
+  public static NodeBinding validateContract(double defaultMaxErrorRatio) {
     BindingDescriptor desc =
         new BindingDescriptor(
             "ValidateContract", "fdp.contract.validate", "1.0.0", false, false, true, "sdk");
@@ -130,6 +195,7 @@ public final class FdpCoreBindings {
                   enums.put(e.getKey(), allowed);
                 });
         boolean includeOffending = cfg.path("include_offending_value").asBoolean(true);
+        double maxErrorRatio = cfg.path("max_error_ratio").asDouble(defaultMaxErrorRatio);
         String errPort = node.declaredErrorOutput();
 
         if (errPort == null) {
@@ -155,6 +221,7 @@ public final class FdpCoreBindings {
                             requiredFields,
                             enums,
                             includeOffending,
+                            maxErrorRatio,
                             mainTag,
                             errTag,
                             errSchema))
@@ -169,6 +236,10 @@ public final class FdpCoreBindings {
   }
 
   public static NodeBinding transformPayload() {
+    return transformPayload(1.0);
+  }
+
+  public static NodeBinding transformPayload(double defaultMaxErrorRatio) {
     BindingDescriptor desc =
         new BindingDescriptor(
             "TransformPayload", "fdp.payload.transform", "1.0.0", false, false, true, "sdk");
@@ -190,6 +261,8 @@ public final class FdpCoreBindings {
         }
         String payloadField = cfg.path("payload_field").asText("");
         boolean expandArrays = cfg.path("expand_arrays").asBoolean(true);
+        boolean includeOffending = cfg.path("include_offending_value").asBoolean(true);
+        double maxErrorRatio = cfg.path("max_error_ratio").asDouble(defaultMaxErrorRatio);
         Schema outSchema = resolveOutputSchema(node, cfg);
         String errPort = node.declaredErrorOutput();
 
@@ -216,6 +289,8 @@ public final class FdpCoreBindings {
                             steps,
                             payloadField,
                             expandArrays,
+                            includeOffending,
+                            maxErrorRatio,
                             outSchema,
                             mainTag,
                             errTag,
@@ -230,6 +305,11 @@ public final class FdpCoreBindings {
   }
 
   public static NodeBinding validateJsonSchema(SchemaResolver schemaResolver) {
+    return validateJsonSchema(schemaResolver, 1.0);
+  }
+
+  public static NodeBinding validateJsonSchema(
+      SchemaResolver schemaResolver, double defaultMaxErrorRatio) {
     BindingDescriptor desc =
         new BindingDescriptor(
             "ValidateJsonSchema", "fdp.schema.validate", "1.0.0", false, false, true, "sdk");
@@ -249,6 +329,7 @@ public final class FdpCoreBindings {
         JsonSchemaValidatorSupport.compileOrThrow(schemaJson);
         String payloadField = cfg.path("payload_field").asText("");
         boolean includeOffending = cfg.path("include_offending_value").asBoolean(true);
+        double maxErrorRatio = cfg.path("max_error_ratio").asDouble(defaultMaxErrorRatio);
         String errPort = node.declaredErrorOutput();
 
         if (errPort == null) {
@@ -274,6 +355,7 @@ public final class FdpCoreBindings {
                             schemaJson,
                             payloadField,
                             includeOffending,
+                            maxErrorRatio,
                             mainTag,
                             errTag,
                             errSchema))
@@ -500,18 +582,24 @@ public final class FdpCoreBindings {
     private final List<PayloadTransformStep> steps;
     private final String payloadField;
     private final boolean expandArrays;
+    private final boolean includeOffending;
+    private final double maxErrorRatio;
     private final Schema outSchema;
     private final TupleTag<Row> mainTag;
     private final TupleTag<Row> errTag;
     private final Schema errSchema;
 
     private transient ObjectMapper mapper;
+    private transient long totalCount;
+    private transient long errorCount;
 
     TransformPayloadDoFn(
         String stage,
         List<PayloadTransformStep> steps,
         String payloadField,
         boolean expandArrays,
+        boolean includeOffending,
+        double maxErrorRatio,
         Schema outSchema,
         TupleTag<Row> mainTag,
         TupleTag<Row> errTag,
@@ -520,6 +608,8 @@ public final class FdpCoreBindings {
       this.steps = new ArrayList<>(steps);
       this.payloadField = payloadField;
       this.expandArrays = expandArrays;
+      this.includeOffending = includeOffending;
+      this.maxErrorRatio = maxErrorRatio;
       this.outSchema = outSchema;
       this.mainTag = mainTag;
       this.errTag = errTag;
@@ -528,11 +618,14 @@ public final class FdpCoreBindings {
 
     @Setup
     public void setup() {
-      this.mapper = new ObjectMapper();
+      this.mapper = errorObjectMapper();
+      this.totalCount = 0L;
+      this.errorCount = 0L;
     }
 
     @ProcessElement
     public void process(@Element Row row, MultiOutputReceiver out) {
+      totalCount++;
       try {
         String input = rowToPayload(row, payloadField, mapper);
         List<String> results = PayloadTransformStep.applyAllExpanding(input, steps, expandArrays);
@@ -545,14 +638,25 @@ public final class FdpCoreBindings {
           out.get(mainTag).output(r);
         }
       } catch (Exception ex) {
+        errorCount++;
         String msg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-        var node = mapper.createObjectNode();
-        node.put("stage", stage);
-        node.put("reason_code", "PAYLOAD_TRANSFORM_FAILED");
-        node.put("message", msg);
-        node.put("timestamp", Instant.now().toString());
-        out.get(errTag).output(buildErrorRow(row, errSchema, node.toString()));
+        String json =
+            serializeErrorRecord(
+                mapper,
+                stage,
+                "PAYLOAD_TRANSFORM_FAILED",
+                null,
+                msg,
+                row.toString(),
+                includeOffending);
+        out.get(errTag).output(buildErrorRow(row, errSchema, json, includeOffending));
+        checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, false);
       }
+    }
+
+    @FinishBundle
+    public void finishBundle() {
+      checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, true);
     }
   }
 
@@ -592,18 +696,22 @@ public final class FdpCoreBindings {
     private final String schemaJson;
     private final String payloadField;
     private final boolean includeOffending;
+    private final double maxErrorRatio;
     private final TupleTag<Row> mainTag;
     private final TupleTag<Row> errTag;
     private final Schema errSchema;
 
     private transient ObjectMapper mapper;
     private transient JsonSchemaValidatorSupport.CompiledValidator validator;
+    private transient long totalCount;
+    private transient long errorCount;
 
     ValidateJsonSchemaDoFn(
         String stage,
         String schemaJson,
         String payloadField,
         boolean includeOffending,
+        double maxErrorRatio,
         TupleTag<Row> mainTag,
         TupleTag<Row> errTag,
         Schema errSchema) {
@@ -611,6 +719,7 @@ public final class FdpCoreBindings {
       this.schemaJson = schemaJson;
       this.payloadField = payloadField;
       this.includeOffending = includeOffending;
+      this.maxErrorRatio = maxErrorRatio;
       this.mainTag = mainTag;
       this.errTag = errTag;
       this.errSchema = errSchema;
@@ -618,12 +727,15 @@ public final class FdpCoreBindings {
 
     @Setup
     public void setup() {
-      this.mapper = new ObjectMapper();
+      this.mapper = errorObjectMapper();
       this.validator = JsonSchemaValidatorSupport.compileOrThrow(schemaJson);
+      this.totalCount = 0L;
+      this.errorCount = 0L;
     }
 
     @ProcessElement
     public void process(@Element Row row, MultiOutputReceiver out) {
+      totalCount++;
       try {
         String payload = rowToPayload(row, payloadField, mapper);
         List<String> violations = validator.validate(payload);
@@ -631,20 +743,38 @@ public final class FdpCoreBindings {
           out.get(mainTag).output(row);
           return;
         }
-        var node = mapper.createObjectNode();
-        node.put("stage", stage);
-        node.put("reason_code", "JSON_SCHEMA_INVALID");
-        node.set("violations", mapper.valueToTree(violations));
-        node.put("timestamp", Instant.now().toString());
-        out.get(errTag).output(buildErrorRow(row, errSchema, node.toString(), includeOffending));
+        errorCount++;
+        String json =
+            serializeErrorRecord(
+                mapper,
+                stage,
+                "JSON_SCHEMA_INVALID",
+                null,
+                String.join("; ", violations),
+                payload,
+                includeOffending);
+        out.get(errTag).output(buildErrorRow(row, errSchema, json, includeOffending));
+        checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, false);
       } catch (Exception ex) {
-        var node = mapper.createObjectNode();
-        node.put("stage", stage);
-        node.put("reason_code", "SCHEMA_VALIDATION_ERROR");
-        node.put("message", ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
-        node.put("timestamp", Instant.now().toString());
-        out.get(errTag).output(buildErrorRow(row, errSchema, node.toString(), includeOffending));
+        errorCount++;
+        String msg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+        String json =
+            serializeErrorRecord(
+                mapper,
+                stage,
+                "SCHEMA_VALIDATION_ERROR",
+                null,
+                msg,
+                row.toString(),
+                includeOffending);
+        out.get(errTag).output(buildErrorRow(row, errSchema, json, includeOffending));
+        checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, false);
       }
+    }
+
+    @FinishBundle
+    public void finishBundle() {
+      checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, true);
     }
   }
 
@@ -751,15 +881,21 @@ public final class FdpCoreBindings {
     private final List<String> required;
     private final Map<String, Set<String>> enums;
     private final boolean includeOffending;
+    private final double maxErrorRatio;
     private final TupleTag<Row> mainTag;
     private final TupleTag<Row> errTag;
     private final Schema errSchema;
+
+    private transient ObjectMapper mapper;
+    private transient long totalCount;
+    private transient long errorCount;
 
     RoutingValidateDoFn(
         String stage,
         List<String> required,
         Map<String, Set<String>> enums,
         boolean includeOffending,
+        double maxErrorRatio,
         TupleTag<Row> mainTag,
         TupleTag<Row> errTag,
         Schema errSchema) {
@@ -767,29 +903,39 @@ public final class FdpCoreBindings {
       this.required = List.copyOf(required);
       this.enums = new LinkedHashMap<>(enums);
       this.includeOffending = includeOffending;
+      this.maxErrorRatio = maxErrorRatio;
       this.mainTag = mainTag;
       this.errTag = errTag;
       this.errSchema = errSchema;
     }
 
+    @Setup
+    public void setup() {
+      this.mapper = errorObjectMapper();
+      this.totalCount = 0L;
+      this.errorCount = 0L;
+    }
+
     @ProcessElement
     public void process(@Element Row row, MultiOutputReceiver out) {
+      totalCount++;
       String violation = firstViolation(row, required, enums);
       if (violation == null) {
         out.get(mainTag).output(row);
         return;
       }
+      errorCount++;
       String[] parts = violation.split("\\|", 3);
-      ObjectMapper mapper = new ObjectMapper();
-      var node = mapper.createObjectNode();
-      node.put("stage", stage);
-      node.put("reason_code", parts[1]);
-      node.put("field_path", parts[0]);
-      if (includeOffending) {
-        node.put("offending_value", parts[2]);
-      }
-      node.put("timestamp", Instant.now().toString());
-      out.get(errTag).output(buildErrorRow(row, errSchema, node.toString(), includeOffending));
+      String json =
+          serializeErrorRecord(
+              mapper, stage, parts[1], parts[0], parts[2], row.toString(), includeOffending);
+      out.get(errTag).output(buildErrorRow(row, errSchema, json, includeOffending));
+      checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, false);
+    }
+
+    @FinishBundle
+    public void finishBundle() {
+      checkErrorRatio(stage, totalCount, errorCount, maxErrorRatio, true);
     }
   }
 }

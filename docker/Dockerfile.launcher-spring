@@ -1,8 +1,8 @@
 # Non-root production Dockerfile for FDP Launcher (Spring Boot)
-FROM eclipse-temurin:25-jre-alpine
-RUN addgroup -S fdp && adduser -S -G fdp -u 10001 fdp && mkdir -p /opt/fdp && chown -R fdp:fdp /opt/fdp
+FROM eclipse-temurin:25-jre
+RUN groupadd -r -g 10001 fdp && useradd -r -u 10001 -g fdp fdp && mkdir -p /opt/fdp && chown -R 10001:10001 /opt/fdp
 USER 10001:10001
 WORKDIR /opt/fdp
-COPY --chown=10001:10001 fdp-deployments/launcher-spring/target/fdp-launcher-spring-service-*.jar /opt/fdp/app.jar
+COPY --chown=10001:10001 fdp-deployments/launcher-spring/target/fdp-launcher-spring-service-0.1.0-SNAPSHOT.jar /opt/fdp/app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/opt/fdp/app.jar"]

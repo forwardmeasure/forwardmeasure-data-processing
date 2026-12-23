@@ -118,10 +118,4 @@ public class MicronautFdpBindingsFactory {
         cacheEntries,
         policyVersion);
   }
-
-  @Singleton
-  PipelineLaunchService pipelineLaunchService(
-      FdpPlanner planner, PipelineRunRepository runs, AuthorizationService authorization) {
-    return new PipelineLaunchService(planner, runs, authorization);
-  }
 }

@@ -15,10 +15,6 @@
   <name>forwardmeasure-data-processing :: Bindings :: Quarkus</name>
   <description>Thin Quarkus CDI wiring over unmodified fdp-launcher and fdp-launcher-jpa.</description>
 
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
-
   <dependencyManagement>
     <dependencies>
       <dependency>

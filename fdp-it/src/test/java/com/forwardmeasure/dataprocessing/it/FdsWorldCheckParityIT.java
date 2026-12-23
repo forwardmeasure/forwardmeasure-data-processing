@@ -237,7 +237,7 @@ class FdsWorldCheckParityIT {
             "tenant-a",
             ExecutionMode.BOUNDED,
             DeliverySemantics.EXACTLY_ONCE,
-            new ErrorPolicy("dlq", 0.0, true),
+            new ErrorPolicy("dlq", 0.5, true),
             1,
             yaml);
 
@@ -246,6 +246,7 @@ class FdsWorldCheckParityIT {
     assertTrue(plan.resolvedSchemas().containsKey(outputSchemaUrl));
     assertEquals(64, plan.resolvedSchemas().get(outputSchemaUrl).sha256().length());
 
+    FdpOpenSearchBindings.provisionAll(plan.beamPlan().nodes(), secrets, schemaResolver, null);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all(schemaResolver));
     bindings.putAll(FdpFileBindings.all(tempDir));
     bindings.putAll(FdpCamelBindings.all(secrets));

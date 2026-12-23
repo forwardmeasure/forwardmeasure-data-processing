@@ -11,9 +11,6 @@
   <artifactId>fdp-cep</artifactId>
   <name>forwardmeasure-data-processing :: CEP (Flink 2.2)</name>
   <description>Phase 2 native Flink 2.2 Complex Event Processing: MATCH_RECOGNIZE SQL AST compiler (default) and flink-cep NFA compiler with idempotent CloudEvent alert emission.</description>
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
   <dependencies>
     <dependency>
       <groupId>${project.groupId}</groupId>

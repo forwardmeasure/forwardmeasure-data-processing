@@ -11,9 +11,6 @@
   </parent>
   <artifactId>fdp-launcher-quarkus-service</artifactId>
   <name>forwardmeasure-data-processing :: Deployments :: Launcher :: Quarkus</name>
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
   <dependencyManagement>
     <dependencies>
       <dependency>

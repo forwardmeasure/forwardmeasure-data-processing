@@ -11,9 +11,6 @@
   </parent>
   <artifactId>fdp-launcher-spring-service</artifactId>
   <name>forwardmeasure-data-processing :: Deployments :: Launcher :: Spring</name>
-  <properties>
-    <fdp.convergence.fail>false</fdp.convergence.fail>
-  </properties>
   <dependencyManagement>
     <dependencies>
       <dependency>

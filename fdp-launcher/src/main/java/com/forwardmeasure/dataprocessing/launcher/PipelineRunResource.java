@@ -14,6 +14,7 @@ import com.forwardmeasure.dataprocessing.api.jaxrs.PipelineRunsApi;
 import com.forwardmeasure.dataprocessing.api.jaxrs.PipelinesApi;
 import com.forwardmeasure.openworkflow.common.model.Problem;
 import jakarta.inject.Inject;
+import jakarta.persistence.PersistenceException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -54,8 +55,19 @@ public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
     UUID traceId = UUID.randomUUID();
     try {
       ActiveOrganization org = organizations.current();
-      RunAccepted accepted = service.admit(org, request);
-      return Response.status(Response.Status.ACCEPTED).entity(accepted).build();
+      try {
+        RunAccepted accepted = service.admit(org, request);
+        return Response.status(Response.Status.ACCEPTED).entity(accepted).build();
+      } catch (RuntimeException raceEx) {
+        if (!isUniqueViolation(raceEx)) {
+          throw raceEx;
+        }
+        Optional<RunAccepted> winner = service.findExistingReplay(org, request);
+        if (winner.isPresent()) {
+          return Response.status(Response.Status.ACCEPTED).entity(winner.get()).build();
+        }
+        throw raceEx;
+      }
     } catch (PipelineLaunchService.CorrelationIdReusedException ex) {
       return problem(409, FdpProblems.correlationIdReused(ex.correlationId(), traceId));
     } catch (IllegalArgumentException ex) {
@@ -124,6 +136,20 @@ public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
     } catch (AuthorizationUnavailableException ex) {
       return problem(503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
     }
+  }
+
+  private static boolean isUniqueViolation(Throwable t) {
+    for (Throwable cur = t; cur != null; cur = cur.getCause()) {
+      if (cur instanceof java.sql.SQLException sql && "23505".equals(sql.getSQLState())) {
+        return true;
+      }
+      if (cur instanceof PersistenceException
+          && cur.getMessage() != null
+          && cur.getMessage().contains("uk_pipeline_run_tenant_correlation")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static Response problem(int status, Problem body) {

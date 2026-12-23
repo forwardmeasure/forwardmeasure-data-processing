@@ -3,6 +3,15 @@ micronaut:
     name: fdp-launcher
   server:
     port: ${FDP_HTTP_PORT:8080}
+  security:
+    enabled: true
+    intercept-url-map:
+      - pattern: /health/**
+        access:
+          - isAnonymous()
+      - pattern: /**
+        access:
+          - isAuthenticated()
 datasources:
   default:
     url: ${FDP_DB_JDBC_URL:jdbc:postgresql://localhost:5432/fdp?currentSchema=${FDP_DB_SCHEMA:fdp}}
@@ -11,6 +20,12 @@ datasources:
     driver-class-name: org.postgresql.Driver
 jpa:
   default:
+    packages-to-scan:
+      - com.forwardmeasure.dataprocessing.launcher.jpa.entity
+    entity-scan:
+      enabled: true
+      packages:
+        - com.forwardmeasure.dataprocessing.launcher.jpa.entity
     properties:
       hibernate:
         hbm2ddl:
@@ -19,6 +34,16 @@ jpa:
 endpoints:
   health:
     enabled: true
+forwardmeasure:
+  jpa:
+    # NOTE: forwardmeasure-jpa:1.1.0 FunctionalSchema enum lacks FDP/DATA_PROCESSING; DATA_STREAMING satisfies
+    # startup validation while actual persistence uses FDP_DB_SCHEMA (default 'fdp') via currentSchema & default_schema.
+    functional-schema: ${FDP_JPA_FUNCTIONAL_SCHEMA:DATA_STREAMING}
+    tenant-database:
+      host: ${FDP_DB_HOST:localhost}
+      port: ${FDP_DB_PORT:5432}
+      username: ${DB_USERNAME:fdp}
+      password: ${DB_PASSWORD:}
 fdp:
   authorization:
     issuer: ${FDP_AUTHZEN_ISSUER:}
