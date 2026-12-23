@@ -10,15 +10,20 @@ import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.FdpProblems;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.compiler.FdpCompiler;
+import com.forwardmeasure.dataprocessing.compiler.PayloadTransformStep;
 import com.forwardmeasure.dataprocessing.connectors.files.FdpFileBindings;
 import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import org.apache.beam.sdk.PipelineResult;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.CompiledPipeline;
 import org.apache.beam.sdk.extensions.yaml.frontend.model.OutputRef;
@@ -273,6 +278,82 @@ class FdpPlannerAndCompilerTest {
         FdpMigrationsMain.tenantJdbcUrl(
             "jdbc:postgresql://db.example.com:5432/control?sslmode=verify-full&sslrootcert=/ca.pem",
             "tenant_alpha"));
+  }
+
+  @Test
+  void rejectsUnsupportedExactlyOnceSinksAndUnboundedDurationsAndParsesRfc4180Csv()
+      throws IOException {
+    FdpPlanner planner = new FdpPlanner();
+
+    // Non-transactional sinks must reject EXACTLY_ONCE at admission
+    for (String sinkYaml :
+        List.of(
+            """
+            - type: WriteToPulsar
+              name: S
+              input: Seed
+              config: { service_url: "pulsar://localhost:6650", topic: "t" }
+            """,
+            """
+            - type: WriteToKafka
+              name: S
+              input: Seed
+              config: { bootstrap_servers: "localhost:9092", topic: "t" }
+            """,
+            """
+            - type: WriteToJdbc
+              name: S
+              input: Seed
+              config:
+                jdbc_url: "jdbc:postgresql://localhost:5432/db"
+                username: "app"
+                password: "secret://t/pg"
+                statement: "INSERT INTO t VALUES (?)"
+            """,
+            """
+            - type: WriteToCamel
+              name: S
+              input: Seed
+              config: { kamelet: "http-sink", properties: { url: "https://example.com" } }
+            """)) {
+      String fullYaml =
+          """
+          pipeline:
+            transforms:
+              - type: Create
+                name: Seed
+                config:
+                  elements: [{id: "1"}]
+          """
+              + sinkYaml.indent(4);
+      IllegalArgumentException ex =
+          assertThrows(
+              IllegalArgumentException.class,
+              () -> planner.plan(spec("eo-rejected", ExecutionMode.BOUNDED, fullYaml)));
+      assertTrue(ex.getMessage().contains("EXACTLY_ONCE"), ex.getMessage());
+    }
+
+    // parseBoundedDuration enforces finite positive bounds
+    assertThrows(
+        IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("forever", "rule"));
+    assertThrows(
+        IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("0s", "rule"));
+    assertThrows(
+        IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("", "rule"));
+    assertEquals(Duration.ofMinutes(10), FdpPlanner.parseBoundedDuration("10m", "rule"));
+    assertEquals(Duration.ofSeconds(45), FdpPlanner.parseBoundedDuration("PT45S", "rule"));
+
+    // RFC-4180 record parsing: quoted delimiters, doubled quote escapes, multiline quoted field
+    assertEquals(
+        List.of("001", "Smith, \"José\"", "GB"),
+        PayloadTransformStep.parseDelimitedRecord("001,\"Smith, \"\"José\"\"\",GB", ","));
+    try (BufferedReader reader =
+        new BufferedReader(
+            new StringReader("001,\"Line 1\nLine 2\",GB\n002,Single,US\n"))) {
+      assertEquals("001,\"Line 1\nLine 2\",GB", PayloadTransformStep.readLogicalRecord(reader));
+      assertEquals("002,Single,US", PayloadTransformStep.readLogicalRecord(reader));
+      assertEquals(null, PayloadTransformStep.readLogicalRecord(reader));
+    }
   }
 
   private static PipelineSpec spec(String name, ExecutionMode mode, String yaml) {

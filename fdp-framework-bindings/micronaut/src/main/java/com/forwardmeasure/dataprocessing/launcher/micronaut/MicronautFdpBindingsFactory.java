@@ -7,11 +7,14 @@ import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ErrorRecord;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
+import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
 import com.forwardmeasure.dataprocessing.api.LaunchRequest;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.RunAccepted;
 import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.api.RunStatus;
+import com.forwardmeasure.dataprocessing.api.SchemaResolver;
+import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.api.ValidationResult;
 import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
@@ -23,7 +26,11 @@ import io.micronaut.core.annotation.Introspected;
 import io.micronaut.serde.annotation.SerdeImport;
 import jakarta.inject.Singleton;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Thin Micronaut wiring over the unmodified, framework-neutral {@link PipelineLaunchService} and
@@ -62,8 +69,28 @@ import java.time.Duration;
 public class MicronautFdpBindingsFactory {
 
   @Singleton
-  FdpPlanner fdpPlanner() {
-    return new FdpPlanner();
+  SecretResolver secretResolver(
+      @Value("${fdp.secrets.dir:/var/run/fdp/secrets}") String secretsDir) {
+    return FileBackedSecretResolver.of(Path.of(secretsDir));
+  }
+
+  @Singleton
+  SchemaResolver schemaResolver(
+      SecretResolver secrets,
+      @Value("${fdp.schemas.allowed-root:/etc/fdp/schemas}") String allowedRoot,
+      @Value("${fdp.schemas.allowed-hosts:}") String allowedHostsRaw,
+      @Value("${fdp.schemas.apicurio-plain-http:false}") boolean apicurioPlainHttp) {
+    Set<String> hosts =
+        Arrays.stream(allowedHostsRaw.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .collect(Collectors.toUnmodifiableSet());
+    return SchemaResolver.standard(Path.of(allowedRoot), secrets, apicurioPlainHttp, hosts);
+  }
+
+  @Singleton
+  FdpPlanner fdpPlanner(SchemaResolver schemaResolver) {
+    return new FdpPlanner(schemaResolver);
   }
 
   @Singleton

@@ -12,6 +12,11 @@ import org.apache.flink.cep.pattern.conditions.IterativeCondition;
  * {@code flink-cep} {@link Pattern} NFA with bounded {@code within(...)}, finite quantifier, and
  * {@code skipPastLastEvent()} — ideal for broadcast-state dynamic rule updates or custom Java
  * predicates.
+ *
+ * <p>Note: Flink's {@link Pattern} API does not expose a native per-key NFA state count cap; {@link
+ * CepRuleSpec#maxStatesPerKey()} is preserved on the spec for admission validation and operator
+ * guardrails, and runtime bounding relies on {@code within(...)}, finite quantifiers, and Flink
+ * state TTL / memory limits.
  */
 public final class FlinkCepNfaCompiler {
 

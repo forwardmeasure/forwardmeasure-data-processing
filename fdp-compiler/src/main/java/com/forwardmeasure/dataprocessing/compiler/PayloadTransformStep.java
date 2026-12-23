@@ -246,49 +246,124 @@ public record PayloadTransformStep(String type, String program, String delimiter
       implements Serializable {}
 
   public static DelimitedHeader parseDelimitedHeader(String headerLine, String delimiter) {
-    String splitRegex = Pattern.quote((delimiter == null || delimiter.isEmpty()) ? "," : delimiter);
-    String[] rawHeaders = headerLine.split(splitRegex, -1);
+    String delim = (delimiter == null || delimiter.isEmpty()) ? "," : delimiter;
+    List<String> rawHeaders = parseDelimitedRecord(headerLine, delim);
     List<Integer> keptIdx = new ArrayList<>();
     List<String> keptNames = new ArrayList<>();
     Set<String> seen = new HashSet<>();
     // duplicate_headers: first_wins
-    for (int i = 0; i < rawHeaders.length; i++) {
-      String h = rawHeaders[i].trim();
+    for (int i = 0; i < rawHeaders.size(); i++) {
+      String h = rawHeaders.get(i).trim();
       if (!h.isEmpty() && seen.add(h)) {
         keptIdx.add(i);
         keptNames.add(h);
       }
     }
-    return new DelimitedHeader(List.copyOf(keptIdx), List.copyOf(keptNames), splitRegex);
+    return new DelimitedHeader(List.copyOf(keptIdx), List.copyOf(keptNames), delim);
   }
 
   public static String delimitedLineToJson(
       String line, DelimitedHeader header, ObjectMapper mapper) throws Exception {
-    String[] cols = line.split(header.splitRegex(), -1);
+    List<String> cols = parseDelimitedRecord(line, header.splitRegex());
     Map<String, String> obj = new LinkedHashMap<>();
     List<Integer> keptIdx = header.keptIndices();
     List<String> keptNames = header.keptNames();
     for (int k = 0; k < keptIdx.size(); k++) {
       int idx = keptIdx.get(k);
-      obj.put(keptNames.get(k), idx < cols.length ? cols[idx] : "");
+      obj.put(keptNames.get(k), idx < cols.size() ? cols.get(idx) : "");
     }
     return mapper.writeValueAsString(obj);
   }
 
+  /**
+   * RFC-4180 compatible record parser honoring quoted fields, embedded delimiters, and doubled
+   * quote escapes ({@code ""}).
+   */
+  public static List<String> parseDelimitedRecord(String record, String delimiter) {
+    String delim = (delimiter == null || delimiter.isEmpty()) ? "," : delimiter;
+    char d = delim.charAt(0);
+    List<String> fields = new ArrayList<>();
+    StringBuilder current = new StringBuilder();
+    boolean inQuotes = false;
+    int len = record.length();
+    for (int i = 0; i < len; i++) {
+      char c = record.charAt(i);
+      if (inQuotes) {
+        if (c == '"') {
+          if (i + 1 < len && record.charAt(i + 1) == '"') {
+            current.append('"');
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          current.append(c);
+        }
+      } else {
+        if (c == '"' && current.length() == 0) {
+          inQuotes = true;
+        } else if (c == d && (delim.length() == 1 || record.startsWith(delim, i))) {
+          fields.add(current.toString());
+          current.setLength(0);
+          if (delim.length() > 1) {
+            i += delim.length() - 1;
+          }
+        } else {
+          current.append(c);
+        }
+      }
+    }
+    fields.add(current.toString());
+    return fields;
+  }
+
+  /** Reads one logical RFC-4180 record (supporting quoted multiline fields) from a reader. */
+  public static String readLogicalRecord(java.io.BufferedReader reader) throws java.io.IOException {
+    String line = reader.readLine();
+    if (line == null) {
+      return null;
+    }
+    if (!hasOddQuotes(line)) {
+      return line;
+    }
+    StringBuilder sb = new StringBuilder(line);
+    while (true) {
+      String next = reader.readLine();
+      if (next == null) {
+        return sb.toString();
+      }
+      sb.append('\n').append(next);
+      if (!hasOddQuotes(sb)) {
+        return sb.toString();
+      }
+    }
+  }
+
+  private static boolean hasOddQuotes(CharSequence s) {
+    int count = 0;
+    for (int i = 0; i < s.length(); i++) {
+      if (s.charAt(i) == '"') {
+        count++;
+      }
+    }
+    return (count & 1) == 1;
+  }
+
   private List<String> applyDelimitedToJson(String payload, boolean expandArrays) {
-    try {
-      ObjectMapper mapper = new ObjectMapper();
-      String[] lines = payload.split("\\r?\\n");
-      if (lines.length == 0 || lines[0].isBlank()) {
+    try (java.io.BufferedReader reader =
+        new java.io.BufferedReader(new StringReader(payload))) {
+      String headerLine = readLogicalRecord(reader);
+      if (headerLine == null || headerLine.isBlank()) {
         return List.of();
       }
-      DelimitedHeader header = parseDelimitedHeader(lines[0], delimiter);
+      DelimitedHeader header = parseDelimitedHeader(headerLine, delimiter);
       List<String> objects = new ArrayList<>();
-      for (int r = 1; r < lines.length; r++) {
-        if (lines[r].isBlank()) {
+      String line;
+      while ((line = readLogicalRecord(reader)) != null) {
+        if (line.isBlank()) {
           continue;
         }
-        objects.add(delimitedLineToJson(lines[r], header, mapper));
+        objects.add(delimitedLineToJson(line, header, SHARED_MAPPER));
       }
       if (expandArrays) {
         return objects;

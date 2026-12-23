@@ -4,10 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
+import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
+import com.forwardmeasure.dataprocessing.api.ExecutionMode;
+import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.cep.CepRuleSpec;
+import com.forwardmeasure.dataprocessing.cep.FdpCepYamlBridge;
 import com.forwardmeasure.dataprocessing.cep.FlinkCepNfaCompiler;
 import com.forwardmeasure.dataprocessing.cep.FlinkCepNfaCompiler.TransactionEvent;
 import com.forwardmeasure.dataprocessing.cep.MatchRecognizeSqlCompiler;
+import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
+import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -119,5 +126,69 @@ class FdpCepIT {
         .forEachRemaining(alerts::add);
 
     assertEquals(List.of("acct-1:3->GB"), alerts);
+  }
+
+  @Test
+  void compilesYamlDetectPatternThroughBridgeAndExecutesOnFlink22() throws Exception {
+    String yaml =
+        """
+        pipeline:
+          transforms:
+            - type: Create
+              name: Tx
+              config:
+                elements:
+                  - {account_id: "a1", amount: 9000, country: "US"}
+            - type: DetectPattern
+              name: StructuringRule
+              input: Tx
+              config:
+                rule_id: "yaml-structuring-v1"
+                rule_version: "1.0.0"
+                within: "15m"
+                max_states_per_key: 500
+                min_amount: 8000
+                max_amount: 10000
+                steps:
+                  - name: small_tx
+                    quantifier: {min: 2, max: 5}
+        """;
+
+    PipelineSpec apiSpec =
+        new PipelineSpec(
+            FdpPlanner.API_VERSION,
+            "cep-yaml-e2e",
+            "tenant-a",
+            ExecutionMode.CONTINUOUS,
+            DeliverySemantics.AT_LEAST_ONCE,
+            new ErrorPolicy("dlq", 0.0, false),
+            1,
+            yaml);
+    FdpExecutionPlan plan = new FdpPlanner().plan(apiSpec);
+    assertTrue(plan.containsCep());
+    assertTrue(FdpCepYamlBridge.compileSqlFromPlan(plan).contains("WITHIN INTERVAL '900' SECOND"));
+
+    StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
+    env.setParallelism(1);
+    long base = 1_700_000_000_000L;
+    DataStream<TransactionEvent> stream =
+        env.fromData(
+                List.of(
+                    new TransactionEvent("a1", 8500, "US", base + 1_000),
+                    new TransactionEvent("a1", 9100, "US", base + 2_000),
+                    new TransactionEvent("a1", 9400, "DE", base + 3_000)))
+            .assignTimestampsAndWatermarks(
+                WatermarkStrategy.<TransactionEvent>forMonotonousTimestamps()
+                    .withTimestampAssigner((e, ts) -> e.eventTimeMs()))
+            .keyBy(TransactionEvent::accountId);
+
+    List<String> alerts = new ArrayList<>();
+    CEP.pattern(stream, FdpCepYamlBridge.compileNfaFromPlan(plan))
+        .select(
+            (PatternSelectFunction<TransactionEvent, String>)
+                match -> match.get("cross_border").get(0).accountId() + ":" + match.get("cross_border").get(0).country())
+        .executeAndCollect()
+        .forEachRemaining(alerts::add);
+    assertEquals(List.of("a1:DE"), alerts);
   }
 }

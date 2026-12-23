@@ -67,7 +67,7 @@ class CamelMicroRouteIT {
             "camel-jq-sink",
             "tenant-a",
             ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
+            DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
             yaml);
@@ -130,7 +130,7 @@ class CamelMicroRouteIT {
             "camel-xslt-source",
             "tenant-a",
             ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
+            DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
             yaml);
@@ -228,7 +228,7 @@ class CamelMicroRouteIT {
             "camel-stream-max-records",
             "tenant-a",
             ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
+            DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
             yaml);

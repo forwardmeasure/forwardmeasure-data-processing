@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.authzen.ActiveOrganizationProvider;
 import com.forwardmeasure.authzen.AuthorizationService;
 import com.forwardmeasure.authzen.client.AuthzenAuthorizationFactory;
+import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
+import com.forwardmeasure.dataprocessing.api.SchemaResolver;
+import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
 import com.forwardmeasure.dataprocessing.launcher.PipelineRunResource;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
@@ -12,23 +15,53 @@ import io.quarkus.arc.profile.UnlessBuildProfile;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * Thin Quarkus CDI wiring over the unmodified, framework-neutral {@link PipelineLaunchService},
  * {@link PipelineRunResource}, and {@link PipelineRunRepository} (technical-vision §20).
  *
- * <p>Wires the fail-closed Keycloak AuthZEN {@link AuthorizationService} via {@code
- * fdp.authorization.*} (env {@code FDP_AUTHORIZATION_*}, excluded under the {@code test} profile).
+ * <p>Wires a production file-backed {@link SecretResolver}, root-confined {@link SchemaResolver},
+ * and the fail-closed Keycloak AuthZEN {@link AuthorizationService}.
  */
 @ApplicationScoped
 public class QuarkusFdpBindings {
 
   @Produces
   @ApplicationScoped
-  FdpPlanner fdpPlanner() {
-    return new FdpPlanner();
+  SecretResolver secretResolver(
+      @ConfigProperty(name = "fdp.secrets.dir", defaultValue = "/var/run/fdp/secrets")
+          String secretsDir) {
+    return FileBackedSecretResolver.of(Path.of(secretsDir));
+  }
+
+  @Produces
+  @ApplicationScoped
+  SchemaResolver schemaResolver(
+      SecretResolver secrets,
+      @ConfigProperty(name = "fdp.schemas.allowed-root", defaultValue = "/etc/fdp/schemas")
+          String allowedRoot,
+      @ConfigProperty(name = "fdp.schemas.allowed-hosts", defaultValue = "")
+          String allowedHostsRaw,
+      @ConfigProperty(name = "fdp.schemas.apicurio-plain-http", defaultValue = "false")
+          boolean apicurioPlainHttp) {
+    Set<String> hosts =
+        Arrays.stream(allowedHostsRaw.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .collect(Collectors.toUnmodifiableSet());
+    return SchemaResolver.standard(Path.of(allowedRoot), secrets, apicurioPlainHttp, hosts);
+  }
+
+  @Produces
+  @ApplicationScoped
+  FdpPlanner fdpPlanner(SchemaResolver schemaResolver) {
+    return new FdpPlanner(schemaResolver);
   }
 
   @Produces

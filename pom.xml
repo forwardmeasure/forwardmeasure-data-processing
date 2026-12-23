@@ -34,6 +34,7 @@
     <beam.version>2.78.0</beam.version>
     <flink.version>2.2.1</flink.version>
     <spark.version>4.2.1</spark.version>
+    <lz4-java.version>1.11.0</lz4-java.version>
     <pulsar.version>4.2.2</pulsar.version>
     <kafka-clients.version>3.9.0</kafka-clients.version>
     <camel.version>4.23.0</camel.version>
@@ -330,6 +331,16 @@
         <version>${spark.version}</version>
       </dependency>
       <dependency>
+        <groupId>org.apache.spark</groupId>
+        <artifactId>spark-streaming_2.13</artifactId>
+        <version>${spark.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>at.yawk.lz4</groupId>
+        <artifactId>lz4-java</artifactId>
+        <version>${lz4-java.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.apache.beam</groupId>
         <artifactId>beam-sdks-java-io-pulsar</artifactId>
         <version>${beam.version}</version>
@@ -402,6 +413,13 @@
         <groupId>org.apache.kafka</groupId>
         <artifactId>kafka-clients</artifactId>
         <version>${kafka-clients.version}</version>
+        <exclusions>
+          <!-- Replaced by drop-in maintained fork at.yawk.lz4:lz4-java required by Spark 4.2.1 and Flink 2.2.1 -->
+          <exclusion>
+            <groupId>org.lz4</groupId>
+            <artifactId>lz4-java</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
       <dependency>
         <groupId>org.apache.camel</groupId>

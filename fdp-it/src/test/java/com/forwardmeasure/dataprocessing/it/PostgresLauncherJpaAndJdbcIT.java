@@ -21,6 +21,7 @@ import com.forwardmeasure.dataprocessing.api.RunStatus;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.connectors.jdbc.FdpJdbcBindings;
 import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
+import com.forwardmeasure.dataprocessing.launcher.PipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import com.forwardmeasure.dataprocessing.migrations.FdpMigrationsMain;
@@ -167,7 +168,7 @@ class PostgresLauncherJpaAndJdbcIT {
                 "customers",
                 "other-tenant",
                 ExecutionMode.BOUNDED,
-                DeliverySemantics.EXACTLY_ONCE,
+                DeliverySemantics.AT_LEAST_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
                 2,
                 SIMPLE_YAML);
@@ -181,7 +182,7 @@ class PostgresLauncherJpaAndJdbcIT {
                 "customers",
                 idA.value().toString(),
                 ExecutionMode.BOUNDED,
-                DeliverySemantics.EXACTLY_ONCE,
+                DeliverySemantics.AT_LEAST_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
                 2,
                 SIMPLE_YAML);
@@ -220,7 +221,7 @@ class PostgresLauncherJpaAndJdbcIT {
                 "customers",
                 idA.value().toString(),
                 ExecutionMode.BOUNDED,
-                DeliverySemantics.EXACTLY_ONCE,
+                DeliverySemantics.AT_LEAST_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
                 4,
                 SIMPLE_YAML);
@@ -259,6 +260,65 @@ class PostgresLauncherJpaAndJdbcIT {
         em.clear();
         assertEquals(
             RunState.CANCEL_REQUESTED, service.status(tenantA, second.runId()).orElseThrow().state());
+
+        // Dispatcher loop: dispatches PENDING (keeps state=ACCEPTED until observed RUNNING)
+        // and confirms CANCEL_REQUESTED only once cluster controller confirms stop.
+        em.getTransaction().begin();
+        RunAccepted third = service.admit(tenantA, new LaunchRequest("corr-3", specV1));
+        em.getTransaction().commit();
+        em.clear();
+
+        boolean[] stopConfirmed = {false};
+        PipelineRunDispatcher dispatcher =
+            new PipelineRunDispatcher(
+                repo,
+                new PipelineRunDispatcher.ClusterDispatchPort() {
+                  @Override
+                  public PipelineRunDispatcher.DispatchReceipt dispatch(PipelineRunEntity run) {
+                    return new PipelineRunDispatcher.DispatchReceipt(
+                        "DataPipeline", "fdp-" + run.getUuid(), "uid-" + run.getUuid(), "ext-1");
+                  }
+
+                  @Override
+                  public boolean requestStop(PipelineRunEntity run) {
+                    return stopConfirmed[0];
+                  }
+                });
+
+        em.getTransaction().begin();
+        int handledFirst = dispatcher.reconcileOnce(10);
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(1, handledFirst);
+        var thirdAfterDispatch =
+            repo.findByTenantAndUuid(
+                    idA.value().toString(), java.util.UUID.fromString(third.runId()))
+                .orElseThrow();
+        assertEquals(
+            PipelineRunEntity.DispatchState.DISPATCHED, thirdAfterDispatch.getDispatchState());
+        assertEquals(RunState.ACCEPTED, thirdAfterDispatch.getState());
+        assertEquals("DataPipeline", thirdAfterDispatch.getChildKind());
+        assertEquals("ext-1", thirdAfterDispatch.getExternalJobId());
+        assertEquals(
+            RunState.CANCEL_REQUESTED,
+            repo.findByTenantAndUuid(
+                    idA.value().toString(), java.util.UUID.fromString(second.runId()))
+                .orElseThrow()
+                .getState());
+
+        // Once cluster confirms termination, CANCEL_REQUESTED transitions to CANCELLED/STOPPED
+        stopConfirmed[0] = true;
+        em.getTransaction().begin();
+        int handledSecond = dispatcher.reconcileOnce(10);
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(1, handledSecond);
+        var secondAfterStop =
+            repo.findByTenantAndUuid(
+                    idA.value().toString(), java.util.UUID.fromString(second.runId()))
+                .orElseThrow();
+        assertEquals(RunState.CANCELLED, secondAfterStop.getState());
+        assertEquals(PipelineRunEntity.DispatchState.STOPPED, secondAfterStop.getDispatchState());
       } finally {
         em.close();
       }
@@ -300,7 +360,7 @@ class PostgresLauncherJpaAndJdbcIT {
             "jdbc-ext-write",
             "tenant-a",
             ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
+            DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
             yaml);

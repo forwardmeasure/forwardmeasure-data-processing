@@ -231,6 +231,7 @@ public final class FdpOpenSearchBindings {
       }
       HttpResponse<Void> exists = client.send(head.build(), HttpResponse.BodyHandlers.discarding());
       if (exists.statusCode() == 200) {
+        verifyMappingCompatible(client, indexUri, index, settingsJson, authHeader);
         return;
       }
       if (exists.statusCode() != 404) {
@@ -263,6 +264,50 @@ public final class FdpOpenSearchBindings {
       throw new IllegalStateException("Failed to ensure OpenSearch index " + index, ex);
     } finally {
       closeQuietly(client);
+    }
+  }
+
+  private static void verifyMappingCompatible(
+      HttpClient client, String indexUri, String index, String settingsJson, String authHeader)
+      throws IOException, InterruptedException {
+    ObjectMapper mapper = new ObjectMapper();
+    JsonNode desiredProps = mapper.readTree(settingsJson).path("mappings").path("properties");
+    if (!desiredProps.isObject() || desiredProps.isEmpty()) {
+      return;
+    }
+    HttpRequest.Builder get =
+        HttpRequest.newBuilder(URI.create(indexUri + "/_mapping"))
+            .timeout(Duration.ofSeconds(15))
+            .GET();
+    if (authHeader != null) {
+      get.header("Authorization", authHeader);
+    }
+    HttpResponse<String> resp =
+        client.send(get.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    if (resp.statusCode() != 200) {
+      return;
+    }
+    JsonNode existingProps =
+        mapper.readTree(resp.body()).path(index).path("mappings").path("properties");
+    for (Map.Entry<String, JsonNode> e : desiredProps.properties()) {
+      String field = e.getKey();
+      String desiredType = e.getValue().path("type").asText("object");
+      JsonNode existing = existingProps.path(field);
+      if (existing.isMissingNode()) {
+        continue;
+      }
+      String existingType = existing.path("type").asText("object");
+      if (!desiredType.equalsIgnoreCase(existingType)) {
+        throw new IllegalStateException(
+            "Incompatible OpenSearch mapping drift on index '"
+                + index
+                + "' field '"
+                + field
+                + "': existing type="
+                + existingType
+                + " desired type="
+                + desiredType);
+      }
     }
   }
 

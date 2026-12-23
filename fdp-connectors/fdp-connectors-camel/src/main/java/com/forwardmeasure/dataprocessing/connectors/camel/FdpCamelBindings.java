@@ -510,14 +510,19 @@ public final class FdpCamelBindings {
         }
         PayloadTransformStep.DelimitedHeader header = null;
         if ("delimited_to_json".equals(first.type())) {
-          String headerLine = reader.readLine();
+          String headerLine = PayloadTransformStep.readLogicalRecord(reader);
           if (headerLine == null || headerLine.isBlank()) {
             return emitted;
           }
           header = PayloadTransformStep.parseDelimitedHeader(headerLine, first.delimiter());
         }
         String line;
-        while (emitted < maxRecords && (line = reader.readLine()) != null) {
+        while (emitted < maxRecords
+            && (line =
+                    header != null
+                        ? PayloadTransformStep.readLogicalRecord(reader)
+                        : reader.readLine())
+                != null) {
           if (line.isBlank()) {
             continue;
           }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
+import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
@@ -91,7 +92,7 @@ public final class FdpRunnerMain {
               + plan.specDigest());
     }
 
-    SecretResolver secrets = fileBackedSecrets(secretsDir);
+    SecretResolver secrets = FileBackedSecretResolver.of(secretsDir);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all(pinnedResolver));
     LOG.info(
         "Executing FDP run={} digest={} mode={} parallelism={} master={}",
@@ -116,21 +117,6 @@ public final class FdpRunnerMain {
       return Map.of();
     }
     return MAPPER.readValue(raw, new TypeReference<>() {});
-  }
-
-  public static SecretResolver fileBackedSecrets(Path secretsDir) {
-    Path root = secretsDir.toAbsolutePath().normalize();
-    return ref -> {
-      Path target = root.resolve(ref.path()).normalize();
-      if (!target.startsWith(root)) {
-        throw new SecurityException("Secret path escapes FDP_SECRETS_DIR: " + ref.uri());
-      }
-      try {
-        return Files.readString(target, StandardCharsets.UTF_8).trim();
-      } catch (IOException ex) {
-        throw new IllegalArgumentException("Secret file not found for ref: " + ref.uri(), ex);
-      }
-    };
   }
 
   private static Map<String, String> parseArgs(String[] args) {

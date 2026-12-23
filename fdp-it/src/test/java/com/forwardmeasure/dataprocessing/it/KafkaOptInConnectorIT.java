@@ -83,7 +83,7 @@ class KafkaOptInConnectorIT {
             "kafka-optin",
             "tenant-a",
             ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
+            DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             2,
             yaml);

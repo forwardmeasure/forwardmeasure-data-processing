@@ -190,7 +190,7 @@ class KameletConnectorIT {
               "kamelet-http-sink",
               "tenant-a",
               ExecutionMode.BOUNDED,
-              DeliverySemantics.EXACTLY_ONCE,
+              DeliverySemantics.AT_LEAST_ONCE,
               new ErrorPolicy("dlq", 0.0, true),
               1,
               yaml);
@@ -248,7 +248,7 @@ class KameletConnectorIT {
             "kamelet-unbounded-read",
             "tenant-a",
             ExecutionMode.BOUNDED,
-            DeliverySemantics.EXACTLY_ONCE,
+            DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
             yaml);

@@ -75,23 +75,23 @@ public final class FdpPlanner {
     BindingCatalogue cat = BindingCatalogue.standard();
     List<BindingDescriptor> fdpDescriptors =
         List.of(
-            new BindingDescriptor("ReadFromPulsar", "fdp.pulsar.read", "1.0.0", true, false, true, "sdk"),
-            new BindingDescriptor("WriteToPulsar", "fdp.pulsar.write", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadFromKafka", "beam-yaml.kafka.read", "1.0.0", true, false, true, "sdk"),
-            new BindingDescriptor("WriteToKafka", "beam-yaml.kafka.write", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadFromJdbc", "fdp.jdbc.read", "1.0.0", true, false, true, "sdk"),
-            new BindingDescriptor("WriteToJdbc", "fdp.jdbc.write", "1.0.0", false, true, true, "sdk"),
+            new BindingDescriptor("ReadFromPulsar", "fdp.pulsar.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor("WriteToPulsar", "fdp.pulsar.write", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor("ReadFromKafka", "beam-yaml.kafka.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor("WriteToKafka", "beam-yaml.kafka.write", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor("ReadFromJdbc", "fdp.jdbc.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor("WriteToJdbc", "fdp.jdbc.write", "1.0.0", false, true, false, "sdk"),
             new BindingDescriptor("WriteToOpenSearch", "fdp.opensearch.write", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadFromCamel", "fdp.camel.read", "1.0.0", true, false, true, "sdk"),
+            new BindingDescriptor("ReadFromCamel", "fdp.camel.read", "1.0.0", true, false, false, "sdk"),
             new BindingDescriptor("WriteToCamel", "fdp.camel.write", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadFromText", "beam-yaml.files.read-text", "1.0.0", true, false, true, "sdk"),
-            new BindingDescriptor("WriteToText", "beam-yaml.files.write-text", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadDelimitedFile", "fdp.files.csv.read", "1.0.0", true, false, true, "sdk"),
+            new BindingDescriptor("ReadFromText", "beam-yaml.files.read-text", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor("WriteToText", "beam-yaml.files.write-text", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor("ReadDelimitedFile", "fdp.files.csv.read", "1.0.0", true, false, false, "sdk"),
             new BindingDescriptor("ValidateContract", "fdp.contract.validate", "1.0.0", false, false, true, "sdk"),
-            new BindingDescriptor("NormalizeFields", "fdp.fields.normalize", "1.0.0", false, false, true, "sdk"),
+            new BindingDescriptor("NormalizeFields", "fdp.fields.normalize", "1.0.0", false, false, false, "sdk"),
             new BindingDescriptor("TransformPayload", "fdp.payload.transform", "1.0.0", false, false, true, "sdk"),
             new BindingDescriptor("ValidateJsonSchema", "fdp.schema.validate", "1.0.0", false, false, true, "sdk"),
-            new BindingDescriptor("DetectPattern", "fdp.cep.detect-pattern", "1.0.0", false, false, true, "flink-cep"));
+            new BindingDescriptor("DetectPattern", "fdp.cep.detect-pattern", "1.0.0", false, false, false, "flink-cep"));
     for (BindingDescriptor d : fdpDescriptors) {
       cat = cat.with(d);
     }
@@ -121,6 +121,8 @@ public final class FdpPlanner {
         cepNodes.add(node.nodeId());
       }
     }
+
+    validateDeliveryCapabilityMatrix(spec, plan);
 
     String digest = SpecDigest.sha256(spec);
     if (!resolvedSchemas.isEmpty()) {
@@ -249,15 +251,69 @@ public final class FdpPlanner {
     }
   }
 
+  /**
+   * Explicit delivery capability matrix (Codex #7): refuses {@code EXACTLY_ONCE} when a pipeline
+   * writes to non-transactional sinks lacking checkpoint-coupled commit or idempotent key upsert.
+   */
+  public static void validateDeliveryCapabilityMatrix(PipelineSpec spec, ExecutionPlan plan) {
+    if (spec.delivery() != com.forwardmeasure.dataprocessing.api.DeliverySemantics.EXACTLY_ONCE) {
+      return;
+    }
+    Set<String> nonTransactionalSinks =
+        Set.of("WriteToPulsar", "WriteToKafka", "WriteToJdbc", "WriteToCamel");
+    for (PlannedNode node : plan.nodes()) {
+      if (nonTransactionalSinks.contains(node.type())) {
+        throw new IllegalArgumentException(
+            "EXACTLY_ONCE is not supported for sink '"
+                + node.type()
+                + "' at node '"
+                + node.nodeId()
+                + "' (non-transactional sink); request AT_LEAST_ONCE or use WriteToOpenSearch with id_field");
+      }
+    }
+  }
+
+  /** Parses {@code 15m}, {@code 30s}, {@code 2h}, {@code 1d}, or ISO-8601 {@code PT15M}; rejects non-durations like {@code forever}. */
+  public static java.time.Duration parseBoundedDuration(String raw, String nodeId) {
+    if (raw == null || raw.isBlank()) {
+      throw new IllegalArgumentException(
+          "DetectPattern '" + nodeId + "' requires a bounded 'within' duration (e.g. '15m')");
+    }
+    String trimmed = raw.trim();
+    try {
+      java.time.Duration d;
+      if (trimmed.startsWith("PT") || trimmed.startsWith("P")) {
+        d = java.time.Duration.parse(trimmed);
+      } else if (trimmed.matches("[0-9]+[smhd]")) {
+        long val = Long.parseLong(trimmed.substring(0, trimmed.length() - 1));
+        d =
+            switch (trimmed.charAt(trimmed.length() - 1)) {
+              case 's' -> java.time.Duration.ofSeconds(val);
+              case 'm' -> java.time.Duration.ofMinutes(val);
+              case 'h' -> java.time.Duration.ofHours(val);
+              case 'd' -> java.time.Duration.ofDays(val);
+              default -> throw new IllegalArgumentException("Invalid duration unit: " + raw);
+            };
+      } else {
+        throw new IllegalArgumentException(
+            "Invalid 'within' duration '" + raw + "' at DetectPattern '" + nodeId + "'");
+      }
+      if (d.isZero() || d.isNegative()) {
+        throw new IllegalArgumentException(
+            "DetectPattern '" + nodeId + "' 'within' must be strictly positive, got: " + raw);
+      }
+      return d;
+    } catch (java.time.format.DateTimeParseException ex) {
+      throw new IllegalArgumentException(
+          "Invalid 'within' duration '" + raw + "' at DetectPattern '" + nodeId + "'", ex);
+    }
+  }
+
   private static void validateCepGuardrails(String nodeId, JsonNode config) {
     if (config == null || !config.isObject()) {
       throw new IllegalArgumentException("DetectPattern '" + nodeId + "' requires a config object");
     }
-    String within = config.path("within").asText("");
-    if (within.isBlank()) {
-      throw new IllegalArgumentException(
-          "DetectPattern '" + nodeId + "' requires a bounded 'within' duration (e.g. '15m')");
-    }
+    parseBoundedDuration(config.path("within").asText(""), nodeId);
     int maxStates = config.path("max_states_per_key").asInt(0);
     if (maxStates <= 0 || maxStates > 100_000) {
       throw new IllegalArgumentException(

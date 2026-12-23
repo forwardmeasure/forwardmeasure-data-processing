@@ -4,13 +4,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.authzen.ActiveOrganizationProvider;
 import com.forwardmeasure.authzen.AuthorizationService;
 import com.forwardmeasure.authzen.client.AuthzenAuthorizationFactory;
+import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
+import com.forwardmeasure.dataprocessing.api.SchemaResolver;
+import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.launcher.PipelineLaunchService;
 import com.forwardmeasure.dataprocessing.launcher.PipelineRunResource;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import jakarta.inject.Singleton;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -22,9 +29,8 @@ import org.springframework.context.annotation.Lazy;
  * Thin Spring wiring over the unmodified, framework-neutral {@link PipelineLaunchService}, {@link
  * PipelineRunResource}, and {@link PipelineRunRepository} (technical-vision §20).
  *
- * <p>Scans {@code com.forwardmeasure.dataprocessing.launcher.jpa.repository} for JSR-330 {@link
- * Singleton} repositories and wires the fail-closed Keycloak AuthZEN {@link AuthorizationService}
- * lazily via {@code fdp.authorization.*} (env {@code FDP_AUTHORIZATION_*}).
+ * <p>Wires a production file-backed {@link SecretResolver}, root-confined {@link SchemaResolver},
+ * and fail-closed Keycloak AuthZEN {@link AuthorizationService}.
  */
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(
@@ -34,8 +40,28 @@ import org.springframework.context.annotation.Lazy;
 public class SpringFdpBindingsConfiguration {
 
   @Bean
-  FdpPlanner fdpPlanner() {
-    return new FdpPlanner();
+  SecretResolver secretResolver(
+      @Value("${fdp.secrets.dir:/var/run/fdp/secrets}") String secretsDir) {
+    return FileBackedSecretResolver.of(Path.of(secretsDir));
+  }
+
+  @Bean
+  SchemaResolver schemaResolver(
+      SecretResolver secrets,
+      @Value("${fdp.schemas.allowed-root:/etc/fdp/schemas}") String allowedRoot,
+      @Value("${fdp.schemas.allowed-hosts:}") String allowedHostsRaw,
+      @Value("${fdp.schemas.apicurio-plain-http:false}") boolean apicurioPlainHttp) {
+    Set<String> hosts =
+        Arrays.stream(allowedHostsRaw.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isEmpty())
+            .collect(Collectors.toUnmodifiableSet());
+    return SchemaResolver.standard(Path.of(allowedRoot), secrets, apicurioPlainHttp, hosts);
+  }
+
+  @Bean
+  FdpPlanner fdpPlanner(SchemaResolver schemaResolver) {
+    return new FdpPlanner(schemaResolver);
   }
 
   @Bean

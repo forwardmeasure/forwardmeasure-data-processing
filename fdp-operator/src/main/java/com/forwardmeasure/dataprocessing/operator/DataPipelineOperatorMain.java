@@ -1,5 +1,6 @@
 package com.forwardmeasure.dataprocessing.operator;
 
+import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
@@ -55,7 +56,7 @@ public final class DataPipelineOperatorMain {
     AtomicBoolean ready = new AtomicBoolean(false);
     HttpServer health = startHealthServer(healthPort, ready);
 
-    SecretResolver secrets = fileBackedSecretResolver(secretsDir);
+    SecretResolver secrets = FileBackedSecretResolver.of(secretsDir);
     SchemaResolver schemas = SchemaResolver.standard(schemaRoot, secrets);
 
     KubernetesClient client = new KubernetesClientBuilder().build();
@@ -85,21 +86,6 @@ public final class DataPipelineOperatorMain {
         enforceNsTenant);
     operator.start();
     ready.set(true);
-  }
-
-  private static SecretResolver fileBackedSecretResolver(Path secretsDir) {
-    Path root = secretsDir.toAbsolutePath().normalize();
-    return ref -> {
-      Path target = root.resolve(ref.path()).normalize();
-      if (!target.startsWith(root)) {
-        throw new SecurityException("Secret path escapes FDP_SECRETS_DIR: " + ref.uri());
-      }
-      try {
-        return Files.readString(target, StandardCharsets.UTF_8).trim();
-      } catch (IOException ex) {
-        throw new IllegalArgumentException("Secret file not found for ref: " + ref.uri(), ex);
-      }
-    };
   }
 
   static HttpServer startHealthServer(int port, AtomicBoolean ready) throws IOException {

@@ -3,13 +3,20 @@ package com.forwardmeasure.dataprocessing.connectors.jdbc;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.forwardmeasure.dataprocessing.api.SecretRef;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
+import java.io.PrintWriter;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.util.logging.Logger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.sql.DataSource;
 import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.SchemaConverter;
@@ -17,6 +24,7 @@ import org.apache.beam.sdk.extensions.yaml.frontend.planning.BindingDescriptor;
 import org.apache.beam.sdk.extensions.yaml.frontend.planning.PlannedNode;
 import org.apache.beam.sdk.io.jdbc.JdbcIO;
 import org.apache.beam.sdk.schemas.Schema;
+import org.apache.beam.sdk.transforms.SerializableFunction;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.Row;
 
@@ -44,7 +52,7 @@ public final class FdpJdbcBindings {
 
   public static NodeBinding readFromJdbc(SecretResolver secrets) {
     BindingDescriptor desc =
-        new BindingDescriptor("ReadFromJdbc", "fdp.jdbc.read", "1.0.0", true, false, true, "sdk");
+        new BindingDescriptor("ReadFromJdbc", "fdp.jdbc.read", "1.0.0", true, false, false, "sdk");
     return new NodeBinding() {
       @Override
       public BindingDescriptor descriptor() {
@@ -58,8 +66,8 @@ public final class FdpJdbcBindings {
         String url = required(cfg, "jdbc_url", node.nodeId());
         String username = required(cfg, "username", node.nodeId());
         String passwordRef = required(cfg, "password", node.nodeId());
+        requireSecretRef(passwordRef, node.nodeId());
         String query = required(cfg, "query", node.nodeId());
-        String password = secrets.resolve(new SecretRef(passwordRef));
         Schema outSchema = SchemaConverter.toBeamSchema(node.outputs().get("main").schema());
 
         PCollection<Row> rows =
@@ -67,10 +75,8 @@ public final class FdpJdbcBindings {
                 .apply(
                     node.beamLabel(),
                     JdbcIO.<Row>read()
-                        .withDataSourceConfiguration(
-                            JdbcIO.DataSourceConfiguration.create("org.postgresql.Driver", url)
-                                .withUsername(username)
-                                .withPassword(password))
+                        .withDataSourceProviderFn(
+                            new SecretDataSourceProvider(url, username, passwordRef, secrets))
                         .withQuery(query)
                         .withRowMapper(new ResultSetToRowMapper(outSchema)))
                 .setRowSchema(outSchema);
@@ -81,7 +87,7 @@ public final class FdpJdbcBindings {
 
   public static NodeBinding writeToJdbc(SecretResolver secrets) {
     BindingDescriptor desc =
-        new BindingDescriptor("WriteToJdbc", "fdp.jdbc.write", "1.0.0", false, true, true, "sdk");
+        new BindingDescriptor("WriteToJdbc", "fdp.jdbc.write", "1.0.0", false, true, false, "sdk");
     return new NodeBinding() {
       @Override
       public BindingDescriptor descriptor() {
@@ -95,24 +101,111 @@ public final class FdpJdbcBindings {
         String url = required(cfg, "jdbc_url", node.nodeId());
         String username = required(cfg, "username", node.nodeId());
         String passwordRef = required(cfg, "password", node.nodeId());
+        requireSecretRef(passwordRef, node.nodeId());
         String statement = required(cfg, "statement", node.nodeId());
         List<String> columns = new ArrayList<>();
         cfg.path("columns").forEach(c -> columns.add(c.asText()));
-        String password = secrets.resolve(new SecretRef(passwordRef));
         PCollection<Row> in = inputs.values().iterator().next();
 
         in.apply(
             node.beamLabel(),
             JdbcIO.<Row>write()
-                .withDataSourceConfiguration(
-                    JdbcIO.DataSourceConfiguration.create("org.postgresql.Driver", url)
-                        .withUsername(username)
-                        .withPassword(password))
+                .withDataSourceProviderFn(
+                    new SecretDataSourceProvider(url, username, passwordRef, secrets))
                 .withStatement(statement)
                 .withPreparedStatementSetter(new RowStatementSetter(columns)));
         return Map.of();
       }
     };
+  }
+
+  private static void requireSecretRef(String ref, String nodeId) {
+    if (!SecretRef.isSecretRef(ref)) {
+      throw new IllegalArgumentException(
+          "JDBC password at " + nodeId + " must be a secret:// reference");
+    }
+  }
+
+  /** Resolves {@code secret://} lazily on workers — never embeds plaintext passwords in the job graph. */
+  private static final class SecretDataSourceProvider
+      implements SerializableFunction<Void, DataSource> {
+    private static final long serialVersionUID = 1L;
+    private final String url;
+    private final String username;
+    private final String passwordRef;
+    private final SecretResolver secrets;
+
+    SecretDataSourceProvider(
+        String url, String username, String passwordRef, SecretResolver secrets) {
+      this.url = url;
+      this.username = username;
+      this.passwordRef = passwordRef;
+      this.secrets = secrets;
+    }
+
+    @Override
+    public DataSource apply(Void input) {
+      return new SecretDriverManagerDataSource(url, username, passwordRef, secrets);
+    }
+  }
+
+  private static final class SecretDriverManagerDataSource implements DataSource {
+    private final String url;
+    private final String username;
+    private final String passwordRef;
+    private final SecretResolver secrets;
+
+    SecretDriverManagerDataSource(
+        String url, String username, String passwordRef, SecretResolver secrets) {
+      this.url = url;
+      this.username = username;
+      this.passwordRef = passwordRef;
+      this.secrets = secrets;
+    }
+
+    @Override
+    public Connection getConnection() throws SQLException {
+      return DriverManager.getConnection(url, username, secrets.resolve(new SecretRef(passwordRef)));
+    }
+
+    @Override
+    public Connection getConnection(String username, String password) throws SQLException {
+      return DriverManager.getConnection(url, username, password);
+    }
+
+    @Override
+    public PrintWriter getLogWriter() {
+      return null;
+    }
+
+    @Override
+    public void setLogWriter(PrintWriter out) {}
+
+    @Override
+    public void setLoginTimeout(int seconds) {}
+
+    @Override
+    public int getLoginTimeout() {
+      return 0;
+    }
+
+    @Override
+    public Logger getParentLogger() throws SQLFeatureNotSupportedException {
+      throw new SQLFeatureNotSupportedException("DriverManagerDataSource has no parent logger");
+    }
+
+    @Override
+    public <T> T unwrap(Class<T> iface) throws SQLException {
+      if (iface.isInstance(this)) {
+        return iface.cast(this);
+      }
+      throw new SQLException("Not a wrapper for " + iface.getName());
+    }
+
+    @Override
+    public boolean isWrapperFor(Class<?> iface) {
+      return iface.isInstance(this);
+    }
   }
 
   private static String required(JsonNode cfg, String key, String nodeId) {
