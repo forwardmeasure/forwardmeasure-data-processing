@@ -125,24 +125,25 @@ class K3sOperatorE2EIT {
               .build();
       client.apiextensions().v1().customResourceDefinitions().resource(crd).serverSideApply();
       // Wait until CRD is established
-      long deadline = System.currentTimeMillis() + 30_000L;
-      while (System.currentTimeMillis() < deadline) {
-        var cur =
-            client
-                .apiextensions()
-                .v1()
-                .customResourceDefinitions()
-                .withName("datapipelines.fdp.forwardmeasure.com")
-                .get();
-        if (cur != null
-            && cur.getStatus() != null
-            && cur.getStatus().getConditions() != null
-            && cur.getStatus().getConditions().stream()
-                .anyMatch(c -> "Established".equals(c.getType()) && "True".equals(c.getStatus()))) {
-          break;
-        }
-        Thread.sleep(500);
-      }
+      org.awaitility.Awaitility.await("datapipelines CRD established")
+          .atMost(java.time.Duration.ofSeconds(30))
+          .pollInterval(java.time.Duration.ofMillis(500))
+          .until(
+              () -> {
+                var cur =
+                    client
+                        .apiextensions()
+                        .v1()
+                        .customResourceDefinitions()
+                        .withName("datapipelines.fdp.forwardmeasure.com")
+                        .get();
+                return cur != null
+                    && cur.getStatus() != null
+                    && cur.getStatus().getConditions() != null
+                    && cur.getStatus().getConditions().stream()
+                        .anyMatch(
+                            c -> "Established".equals(c.getType()) && "True".equals(c.getStatus()));
+              });
 
       String ns = "tenant-k3s";
       client

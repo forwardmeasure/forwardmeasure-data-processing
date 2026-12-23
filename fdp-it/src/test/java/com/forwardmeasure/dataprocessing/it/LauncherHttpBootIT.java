@@ -432,32 +432,32 @@ class LauncherHttpBootIT {
   }
 
   private static void waitForHealth(
-      HttpClient http, String url, Process proc, Path logFile, String name) throws Exception {
-    Instant deadline = Instant.now().plusSeconds(45);
-    while (Instant.now().isBefore(deadline)) {
-      if (!proc.isAlive()) {
-        String logs = Files.exists(logFile) ? Files.readString(logFile) : "<no logs>";
-        throw new IllegalStateException(
-            name + " exited early with code " + proc.exitValue() + ":\n" + logs);
-      }
-      try {
-        HttpResponse<String> r =
-            http.send(
-                HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(2))
-                    .GET()
-                    .build(),
-                HttpResponse.BodyHandlers.ofString());
-        if (r.statusCode() == 200) {
-          return;
-        }
-      } catch (Exception ignored) {
-        System.getLogger(LauncherHttpBootIT.class.getName())
-            .log(System.Logger.Level.DEBUG, "Retrying readiness probe", ignored);
-      }
-      Thread.sleep(500);
-    }
-    throw new IllegalStateException("Timed out waiting for health on " + name + " at " + url);
+      HttpClient http, String url, Process proc, Path logFile, String name) {
+    org.awaitility.Awaitility.await("health on " + name + " at " + url)
+        .atMost(Duration.ofSeconds(45))
+        .pollInterval(Duration.ofMillis(500))
+        .until(
+            () -> {
+              if (!proc.isAlive()) {
+                String logs = Files.exists(logFile) ? Files.readString(logFile) : "<no logs>";
+                throw new IllegalStateException(
+                    name + " exited early with code " + proc.exitValue() + ":\n" + logs);
+              }
+              try {
+                HttpResponse<String> r =
+                    http.send(
+                        HttpRequest.newBuilder(URI.create(url))
+                            .timeout(Duration.ofSeconds(2))
+                            .GET()
+                            .build(),
+                        HttpResponse.BodyHandlers.ofString());
+                return r.statusCode() == 200;
+              } catch (Exception ignored) {
+                System.getLogger(LauncherHttpBootIT.class.getName())
+                    .log(System.Logger.Level.DEBUG, "Retrying readiness probe", ignored);
+                return false;
+              }
+            });
   }
 
   private static int freePort() throws IOException {
