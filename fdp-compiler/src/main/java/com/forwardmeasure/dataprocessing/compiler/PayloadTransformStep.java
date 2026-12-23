@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
@@ -62,7 +61,8 @@ public record PayloadTransformStep(String type, String program, String delimiter
   public PayloadTransformStep {
     if (type == null || type.isBlank()) {
       throw new IllegalArgumentException(
-          "Payload step requires non-blank 'type' (jq, xslt, delimited, delimited_to_json, jsonl, jsonl_split)");
+          "Payload step requires non-blank 'type' (jq, xslt, delimited, delimited_to_json, jsonl,"
+              + " jsonl_split)");
     }
     type = normalizeType(type);
     delimiter = (delimiter == null || delimiter.isEmpty()) ? "," : delimiter;
@@ -185,7 +185,8 @@ public record PayloadTransformStep(String type, String program, String delimiter
                 try {
                   return JsonQuery.compile(p, Versions.JQ_1_7);
                 } catch (Exception ex) {
-                  throw new IllegalArgumentException("Invalid jq expression: " + ex.getMessage(), ex);
+                  throw new IllegalArgumentException(
+                      "Invalid jq expression: " + ex.getMessage(), ex);
                 }
               });
       Scope child = Scope.newChildScope(JQ_ROOT_SCOPE);
@@ -232,8 +233,7 @@ public record PayloadTransformStep(String type, String program, String delimiter
               });
       Transformer transformer = templates.newTransformer();
       StringWriter writer = new StringWriter();
-      transformer.transform(
-          new StreamSource(new StringReader(payload)), new StreamResult(writer));
+      transformer.transform(new StreamSource(new StringReader(payload)), new StreamResult(writer));
       return writer.toString();
     } catch (RuntimeException ex) {
       throw ex;
@@ -242,7 +242,8 @@ public record PayloadTransformStep(String type, String program, String delimiter
     }
   }
 
-  public record DelimitedHeader(List<Integer> keptIndices, List<String> keptNames, String splitRegex)
+  public record DelimitedHeader(
+      List<Integer> keptIndices, List<String> keptNames, String splitRegex)
       implements Serializable {}
 
   public static DelimitedHeader parseDelimitedHeader(String headerLine, String delimiter) {
@@ -262,8 +263,8 @@ public record PayloadTransformStep(String type, String program, String delimiter
     return new DelimitedHeader(List.copyOf(keptIdx), List.copyOf(keptNames), delim);
   }
 
-  public static String delimitedLineToJson(
-      String line, DelimitedHeader header, ObjectMapper mapper) throws Exception {
+  public static String delimitedLineToJson(String line, DelimitedHeader header, ObjectMapper mapper)
+      throws Exception {
     List<String> cols = parseDelimitedRecord(line, header.splitRegex());
     Map<String, String> obj = new LinkedHashMap<>();
     List<Integer> keptIdx = header.keptIndices();
@@ -350,8 +351,7 @@ public record PayloadTransformStep(String type, String program, String delimiter
   }
 
   private List<String> applyDelimitedToJson(String payload, boolean expandArrays) {
-    try (java.io.BufferedReader reader =
-        new java.io.BufferedReader(new StringReader(payload))) {
+    try (java.io.BufferedReader reader = new java.io.BufferedReader(new StringReader(payload))) {
       String headerLine = readLogicalRecord(reader);
       if (headerLine == null || headerLine.isBlank()) {
         return List.of();
@@ -370,7 +370,8 @@ public record PayloadTransformStep(String type, String program, String delimiter
       }
       return List.of("[" + String.join(",", objects) + "]");
     } catch (Exception ex) {
-      throw new IllegalArgumentException("delimited_to_json transform failed: " + ex.getMessage(), ex);
+      throw new IllegalArgumentException(
+          "delimited_to_json transform failed: " + ex.getMessage(), ex);
     }
   }
 

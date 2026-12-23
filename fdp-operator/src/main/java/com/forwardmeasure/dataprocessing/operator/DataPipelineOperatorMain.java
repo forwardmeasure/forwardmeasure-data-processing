@@ -12,7 +12,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Set;
@@ -22,10 +21,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Standalone Kubernetes controller entrypoint for the {@code DataPipeline} operator. Exposes
- * {@code /q/health/{started,ready,live}} probes matching {@code
+ * Standalone Kubernetes controller entrypoint for the {@code DataPipeline} operator. Exposes {@code
+ * /q/health/{started,ready,live}} probes matching {@code
  * forwardmeasure-data-processing-helm-chart}, and wires a real {@link SchemaResolver} (confined to
- * {@code FDP_ALLOWED_SCHEMA_ROOT}) and secret-file {@link SecretResolver} ({@code FDP_SECRETS_DIR}).
+ * {@code FDP_ALLOWED_SCHEMA_ROOT}) and secret-file {@link SecretResolver} ({@code
+ * FDP_SECRETS_DIR}).
  */
 public final class DataPipelineOperatorMain {
 

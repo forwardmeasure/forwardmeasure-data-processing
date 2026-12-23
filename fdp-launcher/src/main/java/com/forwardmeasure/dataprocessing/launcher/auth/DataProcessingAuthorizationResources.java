@@ -11,9 +11,7 @@ public final class DataProcessingAuthorizationResources {
   public static AuthorizationResource pipelineRun(String correlationOrRunId) {
     Objects.requireNonNull(correlationOrRunId, "correlationOrRunId");
     return new AuthorizationResource(
-        "dataprocessing-pipeline-run",
-        "pipeline-runs",
-        Map.of("run_key", correlationOrRunId));
+        "dataprocessing-pipeline-run", "pipeline-runs", Map.of("run_key", correlationOrRunId));
   }
 
   public static AuthorizationResource pipeline(String pipelineName) {

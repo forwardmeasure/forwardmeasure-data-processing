@@ -72,7 +72,10 @@ public final class FdpCepYamlBridge {
     return MatchRecognizeSqlCompiler.compileStructuringQuery(fromPlan(plan));
   }
 
-  /** Maps a validated multi-step {@code DetectPattern} YAML node to a {@link GenericSequenceRuleSpec}. */
+  /**
+   * Maps a validated multi-step {@code DetectPattern} YAML node to a {@link
+   * GenericSequenceRuleSpec}.
+   */
   public static GenericSequenceRuleSpec genericFromPlan(FdpExecutionPlan plan) {
     Objects.requireNonNull(plan, "plan");
     if (!plan.containsCep() || plan.cepNodeNames().isEmpty()) {

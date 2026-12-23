@@ -102,7 +102,8 @@ class FdsWorldCheckParityIT {
     Path inputSchemaFile = schemaDir.resolve("worldcheck-input.schema.json");
     copyResource("fixtures/worldcheck-input.schema.json", inputSchemaFile);
 
-    // URL 3: byte-identical FDS 336-line OpenSearch index settings (ngram + double_metaphone + strict)
+    // URL 3: byte-identical FDS 336-line OpenSearch index settings (ngram + double_metaphone +
+    // strict)
     Path outputSchemaFile = schemaDir.resolve("worldcheck-opensearch-index-settings.json");
     copyResource("fixtures/worldcheck-opensearch-index-settings.json", outputSchemaFile);
 
@@ -333,7 +334,8 @@ class FdsWorldCheckParityIT {
     assertEquals(List.of("IR"), toStringList(wc4.path("nationalities")));
     assertEquals("MV Example Star", wc4.path("names").get(0).path("value").asText());
 
-    // Prove FDS's real analysis-phonetic (double_metaphone) analyzer is live: "Smythe" hits "Smith, José"
+    // Prove FDS's real analysis-phonetic (double_metaphone) analyzer is live: "Smythe" hits "Smith,
+    // José"
     String phoneticQuery =
         """
         {

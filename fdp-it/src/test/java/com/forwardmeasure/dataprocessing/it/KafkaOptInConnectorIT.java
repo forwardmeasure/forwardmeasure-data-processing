@@ -30,12 +30,14 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
-/** Proves the strictly compartmentalized opt-in Kafka connector runs on the unified Flink 2.2.1 engine (no Kafka Streams). */
+/**
+ * Proves the strictly compartmentalized opt-in Kafka connector runs on the unified Flink 2.2.1
+ * engine (no Kafka Streams).
+ */
 @Testcontainers(disabledWithoutDocker = true)
 class KafkaOptInConnectorIT {
 
-  @Container
-  static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka-native:3.8.0");
+  @Container static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka-native:3.8.0");
 
   @Test
   void runsOptInKafkaConnectorOnUnifiedFlink22Engine() throws Exception {
@@ -54,7 +56,8 @@ class KafkaOptInConnectorIT {
       producer.flush();
     }
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadFromKafka
@@ -75,7 +78,8 @@ class KafkaOptInConnectorIT {
               config:
                 bootstrap_servers: "%s"
                 topic: "%s"
-        """.formatted(bootstrap, inTopic, bootstrap, outTopic);
+        """
+            .formatted(bootstrap, inTopic, bootstrap, outTopic);
 
     PipelineSpec spec =
         new PipelineSpec(

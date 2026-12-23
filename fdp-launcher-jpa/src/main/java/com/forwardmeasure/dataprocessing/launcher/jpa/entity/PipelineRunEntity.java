@@ -176,9 +176,7 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
   }
 
   public boolean isTerminal() {
-    return state == RunState.SUCCEEDED
-        || state == RunState.FAILED
-        || state == RunState.CANCELLED;
+    return state == RunState.SUCCEEDED || state == RunState.FAILED || state == RunState.CANCELLED;
   }
 
   /** Transitions state while strictly preserving terminal outcomes. */

@@ -1,6 +1,5 @@
 package com.forwardmeasure.dataprocessing.launcher;
 
-import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import jakarta.inject.Inject;
@@ -36,7 +35,9 @@ public class PipelineRunDispatcher {
     this.cluster = Objects.requireNonNull(cluster, "cluster");
   }
 
-  /** Dispatches up to {@code batchSize} pending runs and confirms up to {@code batchSize} cancels. */
+  /**
+   * Dispatches up to {@code batchSize} pending runs and confirms up to {@code batchSize} cancels.
+   */
   public int reconcileOnce(int batchSize) {
     int handled = 0;
     List<PipelineRunEntity> pending =
@@ -50,7 +51,11 @@ public class PipelineRunDispatcher {
           receipt.childKind(), receipt.childName(), receipt.childUid(), receipt.externalJobId());
       run.transitionTo(
           run.getState(),
-          "Dispatched to " + receipt.childKind() + " " + receipt.childName() + "; awaiting running status");
+          "Dispatched to "
+              + receipt.childKind()
+              + " "
+              + receipt.childName()
+              + "; awaiting running status");
       handled++;
     }
 

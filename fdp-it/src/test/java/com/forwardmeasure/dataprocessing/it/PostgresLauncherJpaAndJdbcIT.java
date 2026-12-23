@@ -32,7 +32,6 @@ import com.forwardmeasure.jpa.tenancy.TenantSchema;
 import com.forwardmeasure.platform.identifiers.TenantId;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.Persistence;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -67,7 +66,8 @@ class PostgresLauncherJpaAndJdbcIT {
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
-  private static final String SIMPLE_YAML = """
+  private static final String SIMPLE_YAML =
+      """
       pipeline:
         transforms:
           - type: Create
@@ -99,22 +99,28 @@ class PostgresLauncherJpaAndJdbcIT {
           SQLException.class,
           () ->
               st.execute(
-                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id, pipeline_name, execution_mode, spec_digest, state, created_at, updated_at) "
-                      + "VALUES (901, 0, gen_random_uuid(), 't', 'c1', 'p', 'BATCH_INVALID', '"
+                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id,"
+                      + " pipeline_name, execution_mode, spec_digest, state, created_at,"
+                      + " updated_at) VALUES (901, 0, gen_random_uuid(), 't', 'c1', 'p',"
+                      + " 'BATCH_INVALID', '"
                       + validDigest
                       + "', 'ACCEPTED', now(), now())"));
       assertThrows(
           SQLException.class,
           () ->
               st.execute(
-                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id, pipeline_name, execution_mode, spec_digest, state, created_at, updated_at) "
-                      + "VALUES (902, 0, gen_random_uuid(), 't', 'c2', 'p', 'BOUNDED', 'not-a-sha256', 'ACCEPTED', now(), now())"));
+                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id,"
+                      + " pipeline_name, execution_mode, spec_digest, state, created_at,"
+                      + " updated_at) VALUES (902, 0, gen_random_uuid(), 't', 'c2', 'p', 'BOUNDED',"
+                      + " 'not-a-sha256', 'ACCEPTED', now(), now())"));
       assertThrows(
           SQLException.class,
           () ->
               st.execute(
-                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id, pipeline_name, execution_mode, spec_digest, state, created_at, updated_at) "
-                      + "VALUES (903, 0, gen_random_uuid(), 't', 'c3', 'p', 'BOUNDED', '"
+                  "INSERT INTO fdp.pipeline_run (id, version, uuid, tenant_id, correlation_id,"
+                      + " pipeline_name, execution_mode, spec_digest, state, created_at,"
+                      + " updated_at) VALUES (903, 0, gen_random_uuid(), 't', 'c3', 'p', 'BOUNDED',"
+                      + " '"
                       + validDigest
                       + "', 'BOGUS_STATE', now(), now())"));
     }
@@ -259,7 +265,8 @@ class PostgresLauncherJpaAndJdbcIT {
         em.getTransaction().commit();
         em.clear();
         assertEquals(
-            RunState.CANCEL_REQUESTED, service.status(tenantA, second.runId()).orElseThrow().state());
+            RunState.CANCEL_REQUESTED,
+            service.status(tenantA, second.runId()).orElseThrow().state());
 
         // Dispatcher loop: dispatches PENDING (keeps state=ACCEPTED until observed RUNNING)
         // and confirms CANCEL_REQUESTED only once cluster controller confirms stop.
@@ -334,7 +341,8 @@ class PostgresLauncherJpaAndJdbcIT {
       st.execute("CREATE TABLE fdp_ext_items (id VARCHAR(32) PRIMARY KEY, country VARCHAR(16))");
     }
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: Create
@@ -352,7 +360,8 @@ class PostgresLauncherJpaAndJdbcIT {
                 password: "secret://tenant-a/pg-password"
                 statement: "INSERT INTO fdp_ext_items (id, country) VALUES (?, ?)"
                 columns: [id, country]
-        """.formatted(POSTGRES.getJdbcUrl(), POSTGRES.getUsername());
+        """
+            .formatted(POSTGRES.getJdbcUrl(), POSTGRES.getUsername());
 
     PipelineSpec spec =
         new PipelineSpec(
@@ -368,8 +377,7 @@ class PostgresLauncherJpaAndJdbcIT {
     FdpExecutionPlan plan = new FdpPlanner().plan(spec);
     SecretResolver secrets =
         SecretResolver.fromMap(Map.of("secret://tenant-a/pg-password", POSTGRES.getPassword()));
-    PipelineResult res =
-        FdpFlinkRuntime.run(plan, FdpJdbcBindings.all(secrets), "[local]", 5_000L);
+    PipelineResult res = FdpFlinkRuntime.run(plan, FdpJdbcBindings.all(secrets), "[local]", 5_000L);
     assertEquals(PipelineResult.State.DONE, res.waitUntilFinish());
 
     List<String> loaded = new ArrayList<>();

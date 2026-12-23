@@ -52,7 +52,9 @@ class K3sOperatorE2EIT {
           .withExposedPorts(6443)
           .withCommand(
               "server", "--disable=traefik", "--disable=metrics-server", "--tls-san=127.0.0.1")
-          .waitingFor(Wait.forLogMessage(".*Node controller sync successful.*|.*k3s is up and running.*", 1))
+          .waitingFor(
+              Wait.forLogMessage(
+                  ".*Node controller sync successful.*|.*k3s is up and running.*", 1))
           .withStartupTimeout(Duration.ofSeconds(120));
 
   private static final String YAML_V1 =
@@ -74,8 +76,7 @@ class K3sOperatorE2EIT {
             in -> new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
     String rewritten =
         rawKubeconfig.replace(
-            "https://127.0.0.1:6443",
-            "https://" + K3S.getHost() + ":" + K3S.getMappedPort(6443));
+            "https://127.0.0.1:6443", "https://" + K3S.getHost() + ":" + K3S.getMappedPort(6443));
 
     try (KubernetesClient client =
         new KubernetesClientBuilder().withConfig(Config.fromKubeconfig(rewritten)).build()) {
@@ -200,7 +201,8 @@ class K3sOperatorE2EIT {
               "v2_2",
               "default",
               "pulsar://localhost:6650");
-      DataPipelineReconciler reconciler = new DataPipelineReconciler(new FdpPlanner(), applier, true);
+      DataPipelineReconciler reconciler =
+          new DataPipelineReconciler(new FdpPlanner(), applier, true);
 
       var update = reconciler.reconcile(cr, null);
       assertNotNull(update);
@@ -218,7 +220,8 @@ class K3sOperatorE2EIT {
           cm.getMetadata().getOwnerReferences().stream()
               .anyMatch(o -> receipt.childName().equals(o.getName())));
 
-      // Verify real batch/v1 Job with /tmp emptyDir, readOnlyRootFilesystem, and FDP_EXPECTED_DIGEST
+      // Verify real batch/v1 Job with /tmp emptyDir, readOnlyRootFilesystem, and
+      // FDP_EXPECTED_DIGEST
       Job job = client.batch().v1().jobs().inNamespace(ns).withName(jobName).get();
       assertNotNull(job);
       var container = job.getSpec().getTemplate().getSpec().getContainers().get(0);
@@ -233,7 +236,8 @@ class K3sOperatorE2EIT {
                           && plan.specDigest().equals(e.getValue())));
 
       // Verify requestStop deletes the DataPipeline CR from the real k3s API server
-      run.recordDispatched("DataPipeline", receipt.childName(), receipt.childUid(), receipt.externalJobId());
+      run.recordDispatched(
+          "DataPipeline", receipt.childName(), receipt.childUid(), receipt.externalJobId());
       assertTrue(dispatchPort.requestStop(run));
       assertNull(
           client.resources(DataPipeline.class).inNamespace(ns).withName(receipt.childName()).get());

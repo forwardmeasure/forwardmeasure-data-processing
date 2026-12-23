@@ -3,10 +3,10 @@ package com.forwardmeasure.dataprocessing.api;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,8 +69,7 @@ public interface SchemaResolver {
         SecretResolver secrets,
         boolean apicurioPlainHttp,
         Set<String> allowedHosts) {
-      this.allowedRoot =
-          allowedRoot == null ? null : allowedRoot.toAbsolutePath().normalize();
+      this.allowedRoot = allowedRoot == null ? null : allowedRoot.toAbsolutePath().normalize();
       this.secrets = Objects.requireNonNull(secrets, "secrets");
       this.apicurioPlainHttp = apicurioPlainHttp;
       this.allowedHosts = allowedHosts == null ? Set.of() : Set.copyOf(allowedHosts);
@@ -145,11 +144,10 @@ public interface SchemaResolver {
       String path = parsed.getPath();
       String[] segs = path.split("/");
       // Expected: "", "groups", <g>, "artifacts", <a> [, "versions", <v>]
-      if (segs.length < 5
-          || !"groups".equals(segs[1])
-          || !"artifacts".equals(segs[3])) {
+      if (segs.length < 5 || !"groups".equals(segs[1]) || !"artifacts".equals(segs[3])) {
         throw new IllegalArgumentException(
-            "Invalid apicurio:// URI (expected apicurio://host/groups/<g>/artifacts/<a>[/versions/<v>]): "
+            "Invalid apicurio:// URI (expected"
+                + " apicurio://host/groups/<g>/artifacts/<a>[/versions/<v>]): "
                 + schemaUrl);
       }
       String group = URLEncoder.encode(segs[2], StandardCharsets.UTF_8);
@@ -191,8 +189,7 @@ public interface SchemaResolver {
         if (!allowedHosts.isEmpty() && !allowedHosts.contains(host)) {
           throw new SecurityException("Schema host not in allowlist: " + host);
         }
-        HttpRequest.Builder req =
-            HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).GET();
+        HttpRequest.Builder req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).GET();
         if (authSecretRef != null && !authSecretRef.isBlank()) {
           if (!SecretRef.isSecretRef(authSecretRef)) {
             throw new IllegalArgumentException(
@@ -225,7 +222,10 @@ public interface SchemaResolver {
 
     private static String inferContentType(String url) {
       String lower = url.toLowerCase();
-      if (lower.endsWith(".xml") || lower.endsWith(".xsd") || lower.endsWith(".xsl") || lower.endsWith(".xslt")) {
+      if (lower.endsWith(".xml")
+          || lower.endsWith(".xsd")
+          || lower.endsWith(".xsl")
+          || lower.endsWith(".xslt")) {
         return FdpEnvelope.XML;
       }
       if (lower.endsWith(".yaml") || lower.endsWith(".yml")) {

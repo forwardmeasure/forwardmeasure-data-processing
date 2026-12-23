@@ -121,7 +121,8 @@ public final class FdpOpenSearchBindings {
         }
         String idField = requireNonBlank(cfg, "id_field", node.nodeId());
         int batchSize = Math.max(1, cfg.path("batch_size").asInt(100));
-        int maxBatchBytes = Math.max(1024, cfg.path("max_batch_bytes").asInt(DEFAULT_MAX_BATCH_BYTES));
+        int maxBatchBytes =
+            Math.max(1024, cfg.path("max_batch_bytes").asInt(DEFAULT_MAX_BATCH_BYTES));
         int maxRetries = Math.max(0, cfg.path("max_retries").asInt(DEFAULT_MAX_RETRIES));
 
         String usernameRef = cfg.path("username").asText("");
@@ -138,7 +139,8 @@ public final class FdpOpenSearchBindings {
           settingsJson = outputSchemaJson;
         }
         if (settingsJson != null && cfg.path("ensure_index_on_compile").asBoolean(false)) {
-          // Side-effecting index provisioning is opt-in during compile; prefer explicit provisionAll()
+          // Side-effecting index provisioning is opt-in during compile; prefer explicit
+          // provisionAll()
           String authHeader =
               basicAuthHeader(
                   resolveRefOrLiteralUser(usernameRef, secrets),
@@ -366,6 +368,8 @@ public final class FdpOpenSearchBindings {
       try {
         ac.close();
       } catch (Exception ignored) {
+        System.getLogger(FdpOpenSearchBindings.class.getName())
+            .log(System.Logger.Level.DEBUG, "Ignored close error", ignored);
       }
     }
   }
@@ -594,7 +598,10 @@ public final class FdpOpenSearchBindings {
 
     @ProcessElement
     public void process(
-        @Element Row row, BoundedWindow window, @Timestamp Instant timestamp, MultiOutputReceiver out)
+        @Element Row row,
+        BoundedWindow window,
+        @Timestamp Instant timestamp,
+        MultiOutputReceiver out)
         throws IOException, InterruptedException {
       String id;
       String docJson;
@@ -613,12 +620,14 @@ public final class FdpOpenSearchBindings {
           return;
         }
         if (!docNode.isObject()) {
-          emitOrThrow(row, "OpenSearch document payload must be a JSON object", window, timestamp, out);
+          emitOrThrow(
+              row, "OpenSearch document payload must be a JSON object", window, timestamp, out);
           return;
         }
         JsonNode idNode = docNode.path(idField);
         if (idNode.isMissingNode() || idNode.isNull() || idNode.asText("").isBlank()) {
-          emitOrThrow(row, "Missing id_field '" + idField + "' in JSON payload", window, timestamp, out);
+          emitOrThrow(
+              row, "Missing id_field '" + idField + "' in JSON payload", window, timestamp, out);
           return;
         }
         id = idNode.asText();
@@ -787,11 +796,7 @@ public final class FdpOpenSearchBindings {
     }
 
     private void emitOrThrow(
-        Row row,
-        String reason,
-        BoundedWindow window,
-        Instant timestamp,
-        MultiOutputReceiver out) {
+        Row row, String reason, BoundedWindow window, Instant timestamp, MultiOutputReceiver out) {
       if (errTag == null) {
         throw new IllegalStateException("OpenSearch write failed: " + reason);
       }
@@ -814,7 +819,8 @@ public final class FdpOpenSearchBindings {
             || "error".equals(field.getName())
             || "reason".equals(field.getName())) {
           err.addValue(json);
-        } else if ("failed_record".equals(field.getName()) || "raw_record".equals(field.getName())) {
+        } else if ("failed_record".equals(field.getName())
+            || "raw_record".equals(field.getName())) {
           err.addValue(includeOffending ? row.toString() : null);
         } else if (row.getSchema().hasField(field.getName())) {
           err.addValue(row.getValue(field.getName()));
@@ -830,6 +836,7 @@ public final class FdpOpenSearchBindings {
 
     private record FailedItem(PendingRow item, String reason) {}
 
-    private record BulkResult(List<FailedItem> permanentFailures, List<FailedItem> retryableItems) {}
+    private record BulkResult(
+        List<FailedItem> permanentFailures, List<FailedItem> retryableItems) {}
   }
 }

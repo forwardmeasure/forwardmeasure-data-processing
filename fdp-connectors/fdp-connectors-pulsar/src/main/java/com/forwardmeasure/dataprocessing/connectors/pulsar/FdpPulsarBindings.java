@@ -51,7 +51,8 @@ public final class FdpPulsarBindings {
 
   public static NodeBinding readFromPulsar() {
     BindingDescriptor desc =
-        new BindingDescriptor("ReadFromPulsar", "fdp.pulsar.read", "1.0.0", true, false, true, "sdk");
+        new BindingDescriptor(
+            "ReadFromPulsar", "fdp.pulsar.read", "1.0.0", true, false, true, "sdk");
     return new NodeBinding() {
       @Override
       public BindingDescriptor descriptor() {
@@ -74,7 +75,8 @@ public final class FdpPulsarBindings {
             cfg.has("max_num_records") && cfg.get("max_num_records").canConvertToLong();
         boolean boundedToLatest = cfg.path("bounded_to_latest").asBoolean(false);
         if (boundedByCount || boundedToLatest) {
-          long maxRecords = boundedByCount ? cfg.get("max_num_records").longValue() : Long.MAX_VALUE;
+          long maxRecords =
+              boundedByCount ? cfg.get("max_num_records").longValue() : Long.MAX_VALUE;
           int pollMs =
               cfg.has("polling_timeout_ms") && cfg.get("polling_timeout_ms").canConvertToInt()
                   ? cfg.get("polling_timeout_ms").intValue()
@@ -82,11 +84,11 @@ public final class FdpPulsarBindings {
           PCollection<Row> rows =
               pipeline
                   .apply(
-                      node.beamLabel() + "/Seed",
-                      org.apache.beam.sdk.transforms.Create.of(topic))
+                      node.beamLabel() + "/Seed", org.apache.beam.sdk.transforms.Create.of(topic))
                   .apply(
                       node.beamLabel() + "/BoundedRead",
-                      ParDo.of(new PulsarBoundedReadDoFn(serviceUrl, maxRecords, pollMs, outSchema)))
+                      ParDo.of(
+                          new PulsarBoundedReadDoFn(serviceUrl, maxRecords, pollMs, outSchema)))
                   .setRowSchema(outSchema);
           return Map.of("main", rows);
         }
@@ -119,7 +121,8 @@ public final class FdpPulsarBindings {
 
   public static NodeBinding writeToPulsar() {
     BindingDescriptor desc =
-        new BindingDescriptor("WriteToPulsar", "fdp.pulsar.write", "1.0.0", false, true, true, "sdk");
+        new BindingDescriptor(
+            "WriteToPulsar", "fdp.pulsar.write", "1.0.0", false, true, true, "sdk");
     return new NodeBinding() {
       @Override
       public BindingDescriptor descriptor() {
@@ -137,7 +140,8 @@ public final class FdpPulsarBindings {
               "WriteToPulsar requires non-blank 'service_url' and 'topic' at " + node.nodeId());
         }
         PCollection<Row> in = inputs.values().iterator().next();
-        in.apply(node.beamLabel() + "/PulsarWrite", ParDo.of(new PulsarWriteDoFn(serviceUrl, topic)));
+        in.apply(
+            node.beamLabel() + "/PulsarWrite", ParDo.of(new PulsarWriteDoFn(serviceUrl, topic)));
         return Map.of();
       }
     };
@@ -149,8 +153,7 @@ public final class FdpPulsarBindings {
     private final int pollTimeoutMs;
     private final Schema outSchema;
 
-    PulsarBoundedReadDoFn(
-        String serviceUrl, long maxRecords, int pollTimeoutMs, Schema outSchema) {
+    PulsarBoundedReadDoFn(String serviceUrl, long maxRecords, int pollTimeoutMs, Schema outSchema) {
       this.serviceUrl = serviceUrl;
       this.maxRecords = maxRecords;
       this.pollTimeoutMs = pollTimeoutMs;
@@ -158,15 +161,10 @@ public final class FdpPulsarBindings {
     }
 
     @ProcessElement
-    public void process(@Element String topic, OutputReceiver<Row> out)
-        throws java.io.IOException {
+    public void process(@Element String topic, OutputReceiver<Row> out) throws java.io.IOException {
       try (PulsarClient client = PulsarClient.builder().serviceUrl(serviceUrl).build();
           Reader<byte[]> reader =
-              client
-                  .newReader()
-                  .topic(topic)
-                  .startMessageId(MessageId.earliest)
-                  .create()) {
+              client.newReader().topic(topic).startMessageId(MessageId.earliest).create()) {
         long readCount = 0;
         while (readCount < maxRecords && reader.hasMessageAvailable()) {
           Message<byte[]> message =

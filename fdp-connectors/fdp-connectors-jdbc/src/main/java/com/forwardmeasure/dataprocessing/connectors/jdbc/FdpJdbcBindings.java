@@ -11,11 +11,11 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
-import java.util.logging.Logger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Logger;
 import javax.sql.DataSource;
 import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
@@ -126,7 +126,10 @@ public final class FdpJdbcBindings {
     }
   }
 
-  /** Resolves {@code secret://} lazily on workers — never embeds plaintext passwords in the job graph. */
+  /**
+   * Resolves {@code secret://} lazily on workers — never embeds plaintext passwords in the job
+   * graph.
+   */
   private static final class SecretDataSourceProvider
       implements SerializableFunction<Void, DataSource> {
     private static final long serialVersionUID = 1L;
@@ -165,7 +168,8 @@ public final class FdpJdbcBindings {
 
     @Override
     public Connection getConnection() throws SQLException {
-      return DriverManager.getConnection(url, username, secrets.resolve(new SecretRef(passwordRef)));
+      return DriverManager.getConnection(
+          url, username, secrets.resolve(new SecretRef(passwordRef)));
     }
 
     @Override
@@ -264,8 +268,7 @@ public final class FdpJdbcBindings {
         case INT32 -> value instanceof Number n ? n.intValue() : Integer.parseInt(value.toString());
         case DOUBLE ->
             value instanceof Number n ? n.doubleValue() : Double.parseDouble(value.toString());
-        case BOOLEAN ->
-            value instanceof Boolean b ? b : Boolean.parseBoolean(value.toString());
+        case BOOLEAN -> value instanceof Boolean b ? b : Boolean.parseBoolean(value.toString());
         default -> value.toString();
       };
     }

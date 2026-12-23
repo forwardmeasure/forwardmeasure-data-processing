@@ -30,13 +30,15 @@ public class MicronautPipelineLaunchService extends PipelineLaunchService {
   }
 
   @Override
-  @Transactional(propagation = io.micronaut.transaction.TransactionDefinition.Propagation.REQUIRES_NEW)
+  @Transactional(
+      propagation = io.micronaut.transaction.TransactionDefinition.Propagation.REQUIRES_NEW)
   public RunAccepted admit(ActiveOrganization organization, LaunchRequest request) {
     return super.admit(organization, request);
   }
 
   @Override
-  @Transactional(propagation = io.micronaut.transaction.TransactionDefinition.Propagation.REQUIRES_NEW)
+  @Transactional(
+      propagation = io.micronaut.transaction.TransactionDefinition.Propagation.REQUIRES_NEW)
   public Optional<RunAccepted> findExistingReplay(
       ActiveOrganization organization, LaunchRequest request) {
     return super.findExistingReplay(organization, request);

@@ -31,8 +31,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Verifies the generic Apache Camel micro-route connector ({@code pre_steps -> endpoint ->
- * post_steps}) with pure-Java {@code jq} (JSON) and Saxon XSLT 3.0 (XML) payload transforms,
- * scheme allowlist enforcement, and {@code secret://} resolution.
+ * post_steps}) with pure-Java {@code jq} (JSON) and Saxon XSLT 3.0 (XML) payload transforms, scheme
+ * allowlist enforcement, and {@code secret://} resolution.
  */
 class CamelMicroRouteIT {
 
@@ -43,7 +43,8 @@ class CamelMicroRouteIT {
     Path outDir = tempDir.resolve("camel-out");
     Files.createDirectories(outDir);
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: Create
@@ -59,7 +60,8 @@ class CamelMicroRouteIT {
                 pre_steps:
                   - type: jq
                     expression: "{order_id: .id, region: (.country | ascii_upcase)}"
-        """.formatted(outDir);
+        """
+            .formatted(outDir);
 
     PipelineSpec spec =
         new PipelineSpec(
@@ -95,14 +97,14 @@ class CamelMicroRouteIT {
         StandardCharsets.UTF_8);
 
     String xslt =
-        "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
-            + "<xsl:output method=\"text\"/>"
-            + "<xsl:template match=\"/event\">"
-            + "{\"id\":\"<xsl:value-of select=\"id\"/>\",\"country\":\"<xsl:value-of select=\"upper-case(country)\"/>\"}"
-            + "</xsl:template>"
-            + "</xsl:stylesheet>";
+        "<xsl:stylesheet version=\"3.0\""
+            + " xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output"
+            + " method=\"text\"/><xsl:template match=\"/event\">{\"id\":\"<xsl:value-of"
+            + " select=\"id\"/>\",\"country\":\"<xsl:value-of select=\"upper-case(country)\"/>\"}"
+            + "</xsl:template></xsl:stylesheet>";
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadFromCamel
@@ -122,7 +124,8 @@ class CamelMicroRouteIT {
               input: CamelSrc
               config:
                 path: "%s"
-        """.formatted(inDir, xslt, tempDir.resolve("xslt-out"));
+        """
+            .formatted(inDir, xslt, tempDir.resolve("xslt-out"));
 
     PipelineSpec spec =
         new PipelineSpec(
@@ -187,8 +190,7 @@ class CamelMicroRouteIT {
         IllegalArgumentException.class,
         () -> new PayloadTransformStep("xslt", "<not-xml").validate());
     assertThrows(
-        IllegalArgumentException.class,
-        () -> new PayloadTransformStep("groovy", "println 1"));
+        IllegalArgumentException.class, () -> new PayloadTransformStep("groovy", "println 1"));
   }
 
   @Test
@@ -201,7 +203,8 @@ class CamelMicroRouteIT {
     }
     Files.writeString(inDir.resolve("rows.csv"), csv.toString(), StandardCharsets.UTF_8);
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadFromCamel
@@ -220,7 +223,8 @@ class CamelMicroRouteIT {
               input: StreamSrc
               config:
                 path: "%s"
-        """.formatted(inDir, tempDir.resolve("stream-out"));
+        """
+            .formatted(inDir, tempDir.resolve("stream-out"));
 
     PipelineSpec spec =
         new PipelineSpec(

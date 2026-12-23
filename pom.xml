@@ -21,6 +21,32 @@
     </license>
   </licenses>
 
+  <organization>
+    <name>ForwardMeasure, Inc.</name>
+    <url>https://github.com/forwardmeasure</url>
+  </organization>
+
+  <developers>
+    <developer>
+      <id>forwardmeasure</id>
+      <name>ForwardMeasure Engineering</name>
+      <organization>ForwardMeasure, Inc.</organization>
+      <organizationUrl>https://github.com/forwardmeasure</organizationUrl>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/forwardmeasure/forwardmeasure-data-processing.git</connection>
+    <developerConnection>scm:git:git@github.com:forwardmeasure/forwardmeasure-data-processing.git</developerConnection>
+    <url>https://github.com/forwardmeasure/forwardmeasure-data-processing</url>
+    <tag>HEAD</tag>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/forwardmeasure/forwardmeasure-data-processing/issues</url>
+  </issueManagement>
+
   <properties>
     <revision>0.1.0-SNAPSHOT</revision>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

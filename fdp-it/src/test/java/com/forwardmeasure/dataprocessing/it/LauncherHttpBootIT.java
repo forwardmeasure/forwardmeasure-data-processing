@@ -87,7 +87,8 @@ class LauncherHttpBootIT {
             DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         Statement st = conn.createStatement()) {
-      st.execute("CREATE ROLE fdp_app LOGIN PASSWORD 'fdp_app_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE");
+      st.execute(
+          "CREATE ROLE fdp_app LOGIN PASSWORD 'fdp_app_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE");
       st.execute("GRANT USAGE ON SCHEMA fdp TO fdp_app");
       st.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fdp TO fdp_app");
       st.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fdp TO fdp_app");
@@ -120,13 +121,22 @@ class LauncherHttpBootIT {
                         Map.of(
                             "org-a",
                             Map.of("id", keycloakOrgId, "forwardmeasure.tenant-did", tenantDid)),
-                    "resource_access", Map.of("fdp-launcher", Map.of("roles", List.of("operator")))),
+                    "resource_access",
+                        Map.of("fdp-launcher", Map.of("roles", List.of("operator")))),
                 "fdp-launcher")
             .tenantId()
             .value()
             .toString();
     String token =
-        signJwt(kp, issuer, "fdp-launcher", "actor-a", keycloakOrgId, tenantDid, "org-a", List.of("operator"));
+        signJwt(
+            kp,
+            issuer,
+            "fdp-launcher",
+            "actor-a",
+            keycloakOrgId,
+            tenantDid,
+            "org-a",
+            List.of("operator"));
 
     try {
       verifyLauncher(
@@ -337,11 +347,16 @@ class LauncherHttpBootIT {
         assertEquals(tenantId, rs.getString(2));
       }
 
-      // 9. AuthZEN deny -> 403, unavailable -> 503 (use fresh correlation IDs to bypass decision cache)
+      // 9. AuthZEN deny -> 403, unavailable -> 503 (use fresh correlation IDs to bypass decision
+      // cache)
       authzenMode.set("deny");
       String denyBody =
           MAPPER.writeValueAsString(
-              Map.of("correlation_id", name + "-deny-" + UUID.randomUUID(), "spec", MAPPER.readTree(specJson)));
+              Map.of(
+                  "correlation_id",
+                  name + "-deny-" + UUID.randomUUID(),
+                  "spec",
+                  MAPPER.readTree(specJson)));
       HttpResponse<String> denied =
           http.send(
               authPost(baseUrl + "/pipeline-runs", token, denyBody),
@@ -351,7 +366,11 @@ class LauncherHttpBootIT {
       authzenMode.set("unavailable");
       String downBody =
           MAPPER.writeValueAsString(
-              Map.of("correlation_id", name + "-down-" + UUID.randomUUID(), "spec", MAPPER.readTree(specJson)));
+              Map.of(
+                  "correlation_id",
+                  name + "-down-" + UUID.randomUUID(),
+                  "spec",
+                  MAPPER.readTree(specJson)));
       HttpResponse<String> down =
           http.send(
               authPost(baseUrl + "/pipeline-runs", token, downBody),
@@ -395,7 +414,9 @@ class LauncherHttpBootIT {
     spec.put("tenant_id", tenantId);
     spec.put("execution_mode", "BOUNDED");
     spec.put("delivery", "AT_LEAST_ONCE");
-    spec.put("errors", Map.of("output", "dlq", "max_error_ratio", 0.0, "include_offending_value", false));
+    spec.put(
+        "errors",
+        Map.of("output", "dlq", "max_error_ratio", 0.0, "include_offending_value", false));
     spec.put("parallelism", parallelism);
     spec.put("pipeline_yaml", yaml);
     return MAPPER.writeValueAsString(spec);
@@ -422,12 +443,17 @@ class LauncherHttpBootIT {
       try {
         HttpResponse<String> r =
             http.send(
-                HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(2)).GET().build(),
+                HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(2))
+                    .GET()
+                    .build(),
                 HttpResponse.BodyHandlers.ofString());
         if (r.statusCode() == 200) {
           return;
         }
       } catch (Exception ignored) {
+        System.getLogger(LauncherHttpBootIT.class.getName())
+            .log(System.Logger.Level.DEBUG, "Retrying readiness probe", ignored);
       }
       Thread.sleep(500);
     }
@@ -448,7 +474,8 @@ class LauncherHttpBootIT {
       }
       cur = cur.getParent();
     }
-    throw new IllegalStateException("Cannot locate FDP repository root from " + Path.of("").toAbsolutePath());
+    throw new IllegalStateException(
+        "Cannot locate FDP repository root from " + Path.of("").toAbsolutePath());
   }
 
   private static KeyPair generateRsa() throws Exception {
@@ -480,12 +507,15 @@ class LauncherHttpBootIT {
     String discovery =
         MAPPER.writeValueAsString(
             Map.of(
-                "issuer", issuer,
-                "jwks_uri", issuer + "/protocol/openid-connect/certs",
-                "token_endpoint", issuer + "/protocol/openid-connect/token",
-                "id_token_signing_alg_values_supported", List.of("RS256")));
-    server.createContext(
-        "/.well-known/openid-configuration", ex -> sendJson(ex, 200, discovery));
+                "issuer",
+                issuer,
+                "jwks_uri",
+                issuer + "/protocol/openid-connect/certs",
+                "token_endpoint",
+                issuer + "/protocol/openid-connect/token",
+                "id_token_signing_alg_values_supported",
+                List.of("RS256")));
+    server.createContext("/.well-known/openid-configuration", ex -> sendJson(ex, 200, discovery));
     server.createContext("/protocol/openid-connect/certs", ex -> sendJson(ex, 200, jwks));
     server.createContext(
         "/protocol/openid-connect/token",
@@ -500,7 +530,8 @@ class LauncherHttpBootIT {
           byte[] reqBody = ex.getRequestBody().readAllBytes();
           String reqCorr = ex.getRequestHeaders().getFirst("X-Request-Id");
           String reqIdHeader = ex.getRequestHeaders().getFirst("X-Correlation-Id");
-          JsonNode parsed = reqBody.length > 0 ? MAPPER.readTree(reqBody) : MAPPER.createObjectNode();
+          JsonNode parsed =
+              reqBody.length > 0 ? MAPPER.readTree(reqBody) : MAPPER.createObjectNode();
           String bodyCorr = parsed.path("context").path("correlation_id").asText("");
           String corr = !bodyCorr.isBlank() ? bodyCorr : (reqCorr != null ? reqCorr : reqIdHeader);
           if (corr != null && !corr.isBlank()) {
@@ -536,9 +567,7 @@ class LauncherHttpBootIT {
       throws Exception {
     long now = Instant.now().getEpochSecond();
     String header =
-        b64u(
-            MAPPER.writeValueAsBytes(
-                Map.of("alg", "RS256", "typ", "JWT", "kid", "fdp-test-key")));
+        b64u(MAPPER.writeValueAsBytes(Map.of("alg", "RS256", "typ", "JWT", "kid", "fdp-test-key")));
     Map<String, Object> claims = new LinkedHashMap<>();
     claims.put("iss", issuer);
     claims.put("sub", sub);

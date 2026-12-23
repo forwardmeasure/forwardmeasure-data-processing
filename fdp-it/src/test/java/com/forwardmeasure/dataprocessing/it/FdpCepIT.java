@@ -28,7 +28,10 @@ import org.apache.flink.streaming.api.datastream.DataStream;
 import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.junit.jupiter.api.Test;
 
-/** Phase 2 CEP verification on real Apache Flink 2.2.1 (MATCH_RECOGNIZE SQL compiler + flink-cep NFA). */
+/**
+ * Phase 2 CEP verification on real Apache Flink 2.2.1 (MATCH_RECOGNIZE SQL compiler + flink-cep
+ * NFA).
+ */
 class FdpCepIT {
 
   @Test
@@ -187,7 +190,10 @@ class FdpCepIT {
     CEP.pattern(stream, FdpCepYamlBridge.compileNfaFromPlan(plan))
         .select(
             (PatternSelectFunction<TransactionEvent, String>)
-                match -> match.get("cross_border").get(0).accountId() + ":" + match.get("cross_border").get(0).country())
+                match ->
+                    match.get("cross_border").get(0).accountId()
+                        + ":"
+                        + match.get("cross_border").get(0).country())
         .executeAndCollect()
         .forEachRemaining(alerts::add);
     assertEquals(List.of("a1:DE"), alerts);

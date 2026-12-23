@@ -77,7 +77,8 @@ public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
     } catch (AuthorizationDeniedException ex) {
       return problem(403, authProblem(403, "Forbidden", ex.getMessage(), traceId));
     } catch (AuthorizationUnavailableException ex) {
-      return problem(503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
+      return problem(
+          503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
     }
   }
 
@@ -97,7 +98,8 @@ public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
     } catch (AuthorizationDeniedException ex) {
       return problem(403, authProblem(403, "Forbidden", ex.getMessage(), traceId));
     } catch (AuthorizationUnavailableException ex) {
-      return problem(503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
+      return problem(
+          503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
     }
   }
 
@@ -116,7 +118,8 @@ public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
     } catch (AuthorizationDeniedException ex) {
       return problem(403, authProblem(403, "Forbidden", ex.getMessage(), traceId));
     } catch (AuthorizationUnavailableException ex) {
-      return problem(503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
+      return problem(
+          503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
     }
   }
 
@@ -134,7 +137,8 @@ public class PipelineRunResource implements PipelineRunsApi, PipelinesApi {
     } catch (AuthorizationDeniedException ex) {
       return problem(403, authProblem(403, "Forbidden", ex.getMessage(), traceId));
     } catch (AuthorizationUnavailableException ex) {
-      return problem(503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
+      return problem(
+          503, authProblem(503, "Authorization service unavailable", ex.getMessage(), traceId));
     }
   }
 

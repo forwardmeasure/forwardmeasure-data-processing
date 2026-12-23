@@ -72,7 +72,8 @@ class MicronautSerdeMetadataTest {
               RunState.ACCEPTED,
               OffsetDateTime.now(ZoneOffset.UTC).withNano(0),
               false);
-      assertEquals(accepted, mapper.readValue(mapper.writeValueAsString(accepted), RunAccepted.class));
+      assertEquals(
+          accepted, mapper.readValue(mapper.writeValueAsString(accepted), RunAccepted.class));
 
       Problem problem = FdpProblems.notFound("run-123", UUID.randomUUID());
       String problemJson = mapper.writeValueAsString(problem);

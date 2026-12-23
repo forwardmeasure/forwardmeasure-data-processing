@@ -136,7 +136,8 @@ class ThreeUrlIngestionPipelineIT {
     String inputSchemaUrl = inputSchema.toUri().toString();
     String outputSchemaUrl = outputSchema.toUri().toString();
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadFromCamel
@@ -180,8 +181,14 @@ class ThreeUrlIngestionPipelineIT {
               input: CheckInput.dlq
               config:
                 path: "%s"
-        """.formatted(
-            inDir, inputSchemaUrl, baseUrl, index, outputSchemaUrl, tempDir.resolve("dlq-3url"));
+        """
+            .formatted(
+                inDir,
+                inputSchemaUrl,
+                baseUrl,
+                index,
+                outputSchemaUrl,
+                tempDir.resolve("dlq-3url"));
 
     SecretResolver secrets = SecretResolver.fromMap(Map.of());
     SchemaResolver schemaResolver = SchemaResolver.standard(schemaDir, secrets);

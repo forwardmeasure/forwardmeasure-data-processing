@@ -20,8 +20,7 @@ import org.apache.flink.cep.pattern.conditions.IterativeCondition;
  */
 public final class FlinkCepNfaCompiler {
 
-  public record TransactionEvent(
-      String accountId, double amount, String country, long eventTimeMs)
+  public record TransactionEvent(String accountId, double amount, String country, long eventTimeMs)
       implements Serializable {}
 
   private FlinkCepNfaCompiler() {}

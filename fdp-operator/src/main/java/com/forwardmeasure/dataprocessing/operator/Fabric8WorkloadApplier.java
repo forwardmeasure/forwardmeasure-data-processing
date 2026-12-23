@@ -337,7 +337,8 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
     flinkConf.put("fdp.pulsar.serviceUrl", pulsarServiceUrl);
     if (!checkpointDir.isBlank()) {
       flinkConf.put("state.checkpoints.dir", checkpointDir);
-      flinkConf.put("execution.checkpointing.externalized-checkpoint-retention", "RETAIN_ON_CANCELLATION");
+      flinkConf.put(
+          "execution.checkpointing.externalized-checkpoint-retention", "RETAIN_ON_CANCELLATION");
     }
 
     Map<String, Object> spec = new LinkedHashMap<>();
@@ -357,10 +358,14 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
             "state", "running",
             "args",
                 List.of(
-                    "--run-id", Objects.toString(manifest.get("runId"), ""),
-                    "--expected-digest", Objects.toString(manifest.get("expectedDigest"), ""),
-                    "--pipeline-yaml", "/etc/fdp/plan/pipeline.yaml",
-                    "--resolved-schemas", "/etc/fdp/plan/resolved-schemas.json")));
+                    "--run-id",
+                    Objects.toString(manifest.get("runId"), ""),
+                    "--expected-digest",
+                    Objects.toString(manifest.get("expectedDigest"), ""),
+                    "--pipeline-yaml",
+                    "/etc/fdp/plan/pipeline.yaml",
+                    "--resolved-schemas",
+                    "/etc/fdp/plan/resolved-schemas.json")));
     spec.put(
         "podTemplate",
         Map.of(
@@ -379,8 +384,7 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                         "flink-main-container",
                         "volumeMounts",
                         List.of(
-                            Map.of(
-                                "name", "plan", "mountPath", "/etc/fdp/plan", "readOnly", true),
+                            Map.of("name", "plan", "mountPath", "/etc/fdp/plan", "readOnly", true),
                             Map.of("name", "tmp", "mountPath", "/tmp")))))));
 
     GenericKubernetesResource resource =

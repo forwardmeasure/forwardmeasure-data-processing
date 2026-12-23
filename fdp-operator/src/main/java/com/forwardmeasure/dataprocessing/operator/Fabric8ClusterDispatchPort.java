@@ -92,8 +92,10 @@ public final class Fabric8ClusterDispatchPort implements PipelineRunDispatcher.C
   }
 
   private static String crNameFor(PipelineRunEntity run) {
-    String raw = ("fdp-" + run.getPipelineName() + "-" + run.getUuid()).toLowerCase()
-        .replaceAll("[^a-z0-9-]", "-");
+    String raw =
+        ("fdp-" + run.getPipelineName() + "-" + run.getUuid())
+            .toLowerCase()
+            .replaceAll("[^a-z0-9-]", "-");
     return raw.length() > 63 ? raw.substring(0, 63).replaceAll("-+$", "") : raw;
   }
 }

@@ -9,11 +9,7 @@ import java.util.Objects;
  * mix JSON, JSONL, XML, delimited text, and binary payloads without forcing lossy double-encoding.
  */
 public record FdpEnvelope(
-    String id,
-    String sourceKey,
-    String contentType,
-    String payload,
-    Map<String, String> metadata)
+    String id, String sourceKey, String contentType, String payload, Map<String, String> metadata)
     implements Serializable {
 
   public static final String JSON = "application/json";

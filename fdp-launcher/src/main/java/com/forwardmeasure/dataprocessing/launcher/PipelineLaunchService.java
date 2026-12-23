@@ -21,7 +21,6 @@ import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.platform.api.JsonTrees;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
-import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -99,8 +98,7 @@ public class PipelineLaunchService {
     if (request.correlationId() == null
         || request.correlationId().isBlank()
         || request.correlationId().length() > 256) {
-      throw new IllegalArgumentException(
-          "correlation_id must be non-blank and <= 256 characters");
+      throw new IllegalArgumentException("correlation_id must be non-blank and <= 256 characters");
     }
     PipelineSpec spec = Objects.requireNonNull(request.spec(), "spec");
     String tenantId = enforceTenantMatchesOrg(organization, spec);

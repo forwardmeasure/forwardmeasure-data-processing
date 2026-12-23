@@ -53,7 +53,8 @@ public final class FdpRunnerMain {
     String runId = cli.getOrDefault("run-id", env("FDP_RUN_ID", "local"));
     String expectedDigest = cli.getOrDefault("expected-digest", env("FDP_EXPECTED_DIGEST", ""));
     String yamlPath =
-        cli.getOrDefault("pipeline-yaml", env("FDP_PIPELINE_YAML_PATH", "/etc/fdp/plan/pipeline.yaml"));
+        cli.getOrDefault(
+            "pipeline-yaml", env("FDP_PIPELINE_YAML_PATH", "/etc/fdp/plan/pipeline.yaml"));
     String schemasPath =
         cli.getOrDefault(
             "resolved-schemas",
@@ -116,7 +117,8 @@ public final class FdpRunnerMain {
           rule.within(),
           sql.length());
       throw new UnsupportedOperationException(
-          "Standalone CEP streaming source/sink wiring in FdpRunnerMain is not yet configured for rule '"
+          "Standalone CEP streaming source/sink wiring in FdpRunnerMain is not yet configured for"
+              + " rule '"
               + rule.ruleId()
               + "'; use FdpCepYamlBridge with explicit Flink DataStream sources/sinks");
     }

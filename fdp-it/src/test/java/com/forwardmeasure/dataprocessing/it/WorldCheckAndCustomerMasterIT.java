@@ -46,8 +46,7 @@ class WorldCheckAndCustomerMasterIT {
   @TempDir Path tempDir;
 
   @Test
-  void ingestsWorldCheckIso88591TsvThroughNormalizeAndValidateWithDlqOnFlink22()
-      throws Exception {
+  void ingestsWorldCheckIso88591TsvThroughNormalizeAndValidateWithDlqOnFlink22() throws Exception {
     Path tsv = tempDir.resolve("worldcheck.tsv");
     String content =
         "UID\tLAST NAME\tFIRST NAME\tCATEGORY\tE/I\tCITIZENSHIP\n"
@@ -58,7 +57,8 @@ class WorldCheckAndCustomerMasterIT {
             + "wc-bad\tBad Row\t\tUNKNOWN_CAT\tX\t\n";
     Files.writeString(tsv, content, Charset.forName("ISO-8859-1"));
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadDelimitedFile
@@ -102,7 +102,8 @@ class WorldCheckAndCustomerMasterIT {
               input: Check.dlq
               config:
                 path: "%s"
-        """.formatted(tempDir.resolve("valid-wc"), tempDir.resolve("dlq-wc"));
+        """
+            .formatted(tempDir.resolve("valid-wc"), tempDir.resolve("dlq-wc"));
 
     PipelineSpec spec =
         new PipelineSpec(
@@ -144,11 +145,14 @@ class WorldCheckAndCustomerMasterIT {
     String content =
         header
             + "\n"
-            + "KYC85310AML|Steven DOSHAY|CA|California|United States (the)|Individual|DUPLICATE_OVERWRITE|WRONG|WRONG|WRONG\n"
-            + "KYC22438AML|iShares V Public Limited Company|Dublin 2|Dublin|Ireland|Mutual Fund|SHOULD_LOSE|BAD|BAD|BAD\n";
+            + "KYC85310AML|Steven DOSHAY|CA|California|United States"
+            + " (the)|Individual|DUPLICATE_OVERWRITE|WRONG|WRONG|WRONG\n"
+            + "KYC22438AML|iShares V Public Limited Company|Dublin 2|Dublin|Ireland|Mutual"
+            + " Fund|SHOULD_LOSE|BAD|BAD|BAD\n";
     Files.writeString(csv, content, StandardCharsets.UTF_8);
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadDelimitedFile
@@ -176,7 +180,8 @@ class WorldCheckAndCustomerMasterIT {
               input: Check
               config:
                 path: "%s"
-        """.formatted(tempDir.resolve("valid-cm"));
+        """
+            .formatted(tempDir.resolve("valid-cm"));
 
     PipelineSpec spec =
         new PipelineSpec(
@@ -197,13 +202,17 @@ class WorldCheckAndCustomerMasterIT {
 
     List<String> validLines = readShardLines(tempDir, "valid-cm");
     assertEquals(2, validLines.size());
-    assertTrue(validLines.stream().anyMatch(l -> l.contains("Steven DOSHAY") && !l.contains("DUPLICATE_OVERWRITE")));
-    assertTrue(validLines.stream().anyMatch(l -> l.contains("Ireland") && !l.contains("SHOULD_LOSE")));
+    assertTrue(
+        validLines.stream()
+            .anyMatch(l -> l.contains("Steven DOSHAY") && !l.contains("DUPLICATE_OVERWRITE")));
+    assertTrue(
+        validLines.stream().anyMatch(l -> l.contains("Ireland") && !l.contains("SHOULD_LOSE")));
   }
 
   @Test
   void sparkRuntimeEnforcesBoundedNonCepGuardrails() {
-    String simpleYaml = """
+    String simpleYaml =
+        """
         pipeline:
           transforms:
             - type: Create

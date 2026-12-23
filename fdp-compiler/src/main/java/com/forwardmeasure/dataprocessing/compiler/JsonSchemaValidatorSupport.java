@@ -17,15 +17,16 @@ import java.util.concurrent.ConcurrentMap;
  * Validates JSON payloads against either:
  *
  * <ul>
- *   <li>Standard JSON Schema (Draft 2020-12 / Draft 7 via {@code com.networknt:json-schema-validator}), or
- *   <li>OpenSearch index mapping documents ({@code {"mappings": {"dynamic": "strict", "properties": ...}}})
- *       catching undeclared fields (with proper {@code strict} inheritance for BOTH arrays and
- *       single nested objects) AND primitive type mismatches before hitting {@code _bulk}.
+ *   <li>Standard JSON Schema (Draft 2020-12 / Draft 7 via {@code
+ *       com.networknt:json-schema-validator}), or
+ *   <li>OpenSearch index mapping documents ({@code {"mappings": {"dynamic": "strict", "properties":
+ *       ...}}}) catching undeclared fields (with proper {@code strict} inheritance for BOTH arrays
+ *       and single nested objects) AND primitive type mismatches before hitting {@code _bulk}.
  * </ul>
  *
  * <p>Compiled schemas are cached by raw JSON content so per-row validation avoids repeated parsing
- * and compilation. Call {@link #compileOrThrow(String)} at build/plan time so broken contracts
- * fail fast instead of routing an entire import to DLQ.
+ * and compilation. Call {@link #compileOrThrow(String)} at build/plan time so broken contracts fail
+ * fast instead of routing an entire import to DLQ.
  */
 public final class JsonSchemaValidatorSupport {
 
@@ -73,7 +74,9 @@ public final class JsonSchemaValidatorSupport {
     }
   }
 
-  /** Parses and compiles a JSON Schema or OpenSearch mapping once, throwing immediately on error. */
+  /**
+   * Parses and compiles a JSON Schema or OpenSearch mapping once, throwing immediately on error.
+   */
   public static CompiledValidator compileOrThrow(String schemaJson) {
     return CACHE.computeIfAbsent(
         schemaJson,

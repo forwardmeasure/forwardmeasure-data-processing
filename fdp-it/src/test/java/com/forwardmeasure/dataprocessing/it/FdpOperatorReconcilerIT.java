@@ -50,8 +50,7 @@ class FdpOperatorReconcilerIT {
     DataPipelineReconciler.WorkloadApplier applier =
         new DataPipelineReconciler.WorkloadApplier() {
           @Override
-          public void apply(
-              String ns, String kind, String name, Map<String, Object> manifest) {
+          public void apply(String ns, String kind, String name, Map<String, Object> manifest) {
             if (failTransient.get()) {
               throw new IllegalStateException("Temporary Kubernetes API 503");
             }
@@ -61,8 +60,7 @@ class FdpOperatorReconcilerIT {
           }
 
           @Override
-          public DataPipelineReconciler.ObservedChild observe(
-              String ns, String kind, String name) {
+          public DataPipelineReconciler.ObservedChild observe(String ns, String kind, String name) {
             return new DataPipelineReconciler.ObservedChild(
                 childPhase.get(), "uid-" + name, "job-" + name, "Observed " + childPhase.get());
           }
@@ -73,10 +71,10 @@ class FdpOperatorReconcilerIT {
           }
         };
 
-    DataPipelineReconciler reconciler =
-        new DataPipelineReconciler(new FdpPlanner(), applier, true);
+    DataPipelineReconciler reconciler = new DataPipelineReconciler(new FdpPlanner(), applier, true);
 
-    DataPipeline bounded = resource("orders-batch", "tenant-a", "tenant-a", "BOUNDED", VALID_YAML, 2);
+    DataPipeline bounded =
+        resource("orders-batch", "tenant-a", "tenant-a", "BOUNDED", VALID_YAML, 2);
     reconciler.reconcile(bounded, null);
     assertEquals("Pending", bounded.getStatus().getPhase());
     assertEquals("Job", bounded.getStatus().getTargetKind());
@@ -118,8 +116,7 @@ class FdpOperatorReconcilerIT {
 
     // Namespace/tenant mismatch -> Invalid, never applied
     int before = applied.size();
-    DataPipeline crossTenant =
-        resource("bad-ns", "other-ns", "tenant-a", "BOUNDED", VALID_YAML, 1);
+    DataPipeline crossTenant = resource("bad-ns", "other-ns", "tenant-a", "BOUNDED", VALID_YAML, 1);
     reconciler.reconcile(crossTenant, null);
     assertEquals("Invalid", crossTenant.getStatus().getPhase());
     assertEquals(before, applied.size());

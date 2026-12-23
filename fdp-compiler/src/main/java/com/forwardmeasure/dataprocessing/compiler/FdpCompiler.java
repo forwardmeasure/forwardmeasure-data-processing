@@ -61,7 +61,8 @@ public final class FdpCompiler {
     // If plan resolved schemas at admission, ensure ValidateJsonSchema serves ONLY pinned bytes
     if (!plan.resolvedSchemas().isEmpty()) {
       SchemaResolver pinned = pinnedResolverFor(plan);
-      effective.put("ValidateJsonSchema", FdpCoreBindings.validateJsonSchema(pinned, maxErrorRatio));
+      effective.put(
+          "ValidateJsonSchema", FdpCoreBindings.validateJsonSchema(pinned, maxErrorRatio));
     } else if (effective.containsKey("ValidateJsonSchema")) {
       effective.put("ValidateJsonSchema", FdpCoreBindings.validateJsonSchema(null, maxErrorRatio));
     }

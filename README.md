@@ -2,7 +2,7 @@
 
 Kube-native, contract-first unified **batch, streaming, and CEP** platform built on **Apache Beam**, **`apache-beam-yaml-java`**, **Apache Flink 2.2**, and **Apache Pulsar** — replacing legacy `forwardmeasure-data-streaming`'s 2×2×2 Pekko/KafkaStreams/Spark matrix.
 
-## Engineering Standards Followed (`forwardmeasure-platform/docs/technical-vision.md`)
+## Engineering Standards
 
 - **Contract-first OpenAPI 3.1 (§17):** `fdp-api` generates immutable Java records using `openapi-generator-maven-plugin` + `forwardmeasure-platform-api-contracts` templates (`modelsAsRecords=true`), reusing shared RFC 9457 `Problem` (`com.forwardmeasure.openworkflow.common.model.Problem`).
 - **Persistence (§18):** `fdp-launcher-jpa` uses `forwardmeasure-jpa-core` (`AuditedEntity`, `AbstractAuditedEntityRepository`) and **JPA Criteria API over Hibernate static metamodels (`PipelineRunEntity_`)** with greenfield **Liquibase** migrations — zero hand-written JPQL/HQL strings and zero native SQL.

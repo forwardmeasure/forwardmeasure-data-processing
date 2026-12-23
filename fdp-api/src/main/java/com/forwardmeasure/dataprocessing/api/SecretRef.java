@@ -12,8 +12,7 @@ public record SecretRef(String uri) {
   public SecretRef {
     Objects.requireNonNull(uri, "secret uri");
     if (!uri.startsWith(SCHEME) || uri.length() <= SCHEME.length()) {
-      throw new IllegalArgumentException(
-          "SecretRef must start with '" + SCHEME + "', got: " + uri);
+      throw new IllegalArgumentException("SecretRef must start with '" + SCHEME + "', got: " + uri);
     }
   }
 

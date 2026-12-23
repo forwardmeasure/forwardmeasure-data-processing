@@ -11,8 +11,7 @@ public final class FdpProblems {
       "urn:forwardmeasure:data-processing:correlation-id-reused";
   public static final String INVALID_PIPELINE_SPEC =
       "urn:forwardmeasure:data-processing:invalid-pipeline-spec";
-  public static final String RUN_NOT_FOUND =
-      "urn:forwardmeasure:data-processing:run-not-found";
+  public static final String RUN_NOT_FOUND = "urn:forwardmeasure:data-processing:run-not-found";
 
   private FdpProblems() {}
 
@@ -22,9 +21,7 @@ public final class FdpProblems {
         .title("Correlation ID already admitted with a different request digest")
         .status(409)
         .detail(
-            "Correlation ID '"
-                + correlationId
-                + "' was already used for a different PipelineSpec.")
+            "Correlation ID '" + correlationId + "' was already used for a different PipelineSpec.")
         .instance(
             "/pipeline-runs?correlation_id="
                 + URLEncoder.encode(correlationId, StandardCharsets.UTF_8))

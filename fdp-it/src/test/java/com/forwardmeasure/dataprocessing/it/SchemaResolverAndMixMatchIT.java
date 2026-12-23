@@ -126,7 +126,8 @@ class SchemaResolverAndMixMatchIT {
       assertTrue(apicRes.content().contains("properties"));
 
       // 5. Digest drift when remote schema content changes
-      String yaml = """
+      String yaml =
+          """
           pipeline:
             transforms:
               - type: Create
@@ -145,7 +146,8 @@ class SchemaResolverAndMixMatchIT {
                 input: Val
                 config:
                   path: "%s"
-          """.formatted(httpUrl, tempDir.resolve("drift-out"));
+          """
+              .formatted(httpUrl, tempDir.resolve("drift-out"));
       PipelineSpec spec =
           new PipelineSpec(
               FdpPlanner.API_VERSION,
@@ -181,7 +183,8 @@ class SchemaResolverAndMixMatchIT {
         "id,name,name\n" + "c-1,Alice,DuplicateIgnored\n" + "c-2,Bob,DuplicateIgnored\n",
         StandardCharsets.UTF_8);
 
-    String csvToXmlClean = """
+    String csvToXmlClean =
+        """
         pipeline:
           transforms:
             - type: ReadFromCamel
@@ -209,7 +212,8 @@ class SchemaResolverAndMixMatchIT {
               input: Normalize
               config:
                 uri: "file://%s?fileName=customers.jsonl&fileExist=Append"
-        """.formatted(csvIn, xmlOut);
+        """
+            .formatted(csvIn, xmlOut);
 
     runOnFlink(csvToXmlClean, "csv-to-json", tempDir, null);
     String jsonl = Files.readString(xmlOut.resolve("customers.jsonl"), StandardCharsets.UTF_8);
@@ -227,14 +231,14 @@ class SchemaResolverAndMixMatchIT {
         StandardCharsets.UTF_8);
 
     String xslt =
-        "<xsl:stylesheet version=\"3.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
-            + "<xsl:output method=\"text\"/>"
-            + "<xsl:template match=\"/parties/party\">"
-            + "{\"id\":\"<xsl:value-of select=\"id\"/>\",\"country\":\"<xsl:value-of select=\"upper-case(country)\"/>\"}"
-            + "</xsl:template>"
-            + "</xsl:stylesheet>";
+        "<xsl:stylesheet version=\"3.0\""
+            + " xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"><xsl:output"
+            + " method=\"text\"/><xsl:template match=\"/parties/party\">{\"id\":\"<xsl:value-of"
+            + " select=\"id\"/>\",\"country\":\"<xsl:value-of select=\"upper-case(country)\"/>\"}"
+            + "</xsl:template></xsl:stylesheet>";
 
-    String xmlToTsvYaml = """
+    String xmlToTsvYaml =
+        """
         pipeline:
           transforms:
             - type: ReadFromCamel
@@ -263,7 +267,8 @@ class SchemaResolverAndMixMatchIT {
               input: ToTsvObj
               config:
                 uri: "file://%s?fileName=parties.tsv"
-        """.formatted(xmlIn, xslt, tsvOut);
+        """
+            .formatted(xmlIn, xslt, tsvOut);
 
     runOnFlink(xmlToTsvYaml, "xml-to-tsv", tempDir, null);
     JsonNode tsvJson =
@@ -272,7 +277,8 @@ class SchemaResolverAndMixMatchIT {
     assertEquals("p-9\tFR", tsvJson.path("row").asText());
 
     // 3. Many-to-one Flatten joining two independent sources into one sink
-    String flattenYaml = """
+    String flattenYaml =
+        """
         pipeline:
           transforms:
             - type: Create
@@ -293,7 +299,8 @@ class SchemaResolverAndMixMatchIT {
               input: Merged
               config:
                 path: "%s"
-        """.formatted(tempDir.resolve("merged"));
+        """
+            .formatted(tempDir.resolve("merged"));
     runOnFlink(flattenYaml, "many-to-one-flatten", tempDir, null);
     List<String> lines = readPrefixed(tempDir, "merged");
     String joined = String.join("\n", lines);

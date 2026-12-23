@@ -12,7 +12,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Serializable;
 import java.io.StringReader;
-import java.net.URI;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -71,7 +70,18 @@ import org.apache.camel.impl.DefaultCamelContext;
 public final class FdpCamelBindings {
 
   public static final Set<String> DEFAULT_ALLOWED_SCHEMES =
-      Set.of("direct", "seda", "file", "http", "https", "sftp", "ftp", "jms", "rabbitmq", "kafka", "pulsar");
+      Set.of(
+          "direct",
+          "seda",
+          "file",
+          "http",
+          "https",
+          "sftp",
+          "ftp",
+          "jms",
+          "rabbitmq",
+          "kafka",
+          "pulsar");
 
   private static final Pattern SECRET_TOKEN = Pattern.compile("secret://[A-Za-z0-9._:/-]+");
 
@@ -107,8 +117,7 @@ public final class FdpCamelBindings {
   }
 
   public static NodeBinding readFromCamel(SecretResolver secrets, Set<String> allowedSchemes) {
-    return readFromCamel(
-        secrets, allowedSchemes, FdpKameletCatalog.DEFAULT_ALLOWED_KAMELETS, null);
+    return readFromCamel(secrets, allowedSchemes, FdpKameletCatalog.DEFAULT_ALLOWED_KAMELETS, null);
   }
 
   public static NodeBinding readFromCamel(
@@ -167,8 +176,7 @@ public final class FdpCamelBindings {
   }
 
   public static NodeBinding writeToCamel(SecretResolver secrets, Set<String> allowedSchemes) {
-    return writeToCamel(
-        secrets, allowedSchemes, FdpKameletCatalog.DEFAULT_ALLOWED_KAMELETS, null);
+    return writeToCamel(secrets, allowedSchemes, FdpKameletCatalog.DEFAULT_ALLOWED_KAMELETS, null);
   }
 
   public static NodeBinding writeToCamel(
@@ -205,14 +213,7 @@ public final class FdpCamelBindings {
                   node.beamLabel(),
                   ParDo.of(
                       new CamelRouteWriteDoFn(
-                          endpoint,
-                          secrets,
-                          payloadField,
-                          preSteps,
-                          postSteps,
-                          null,
-                          null,
-                          null)))
+                          endpoint, secrets, payloadField, preSteps, postSteps, null, null, null)))
               .setRowSchema(input.getSchema());
           return Map.of();
         }
@@ -279,7 +280,11 @@ public final class FdpCamelBindings {
           enforceFileRoot(Path.of(fp), allowedFileRoot, kamelet);
         }
       }
-      return new EndpointSpec(kamelet, props, null, new LinkedHashSet<>(allowedSchemes),
+      return new EndpointSpec(
+          kamelet,
+          props,
+          null,
+          new LinkedHashSet<>(allowedSchemes),
           allowedFileRoot == null ? null : allowedFileRoot.toAbsolutePath().normalize().toString());
     }
     if (uri.isEmpty()) {
@@ -287,7 +292,11 @@ public final class FdpCamelBindings {
           "Camel binding at " + nodeId + " requires either 'kamelet' (preferred) or 'uri'");
     }
     validateRawUriSchemeAndPath(uri, allowedSchemes, allowedFileRoot);
-    return new EndpointSpec(null, Map.of(), uri, new LinkedHashSet<>(allowedSchemes),
+    return new EndpointSpec(
+        null,
+        Map.of(),
+        uri,
+        new LinkedHashSet<>(allowedSchemes),
         allowedFileRoot == null ? null : allowedFileRoot.toAbsolutePath().normalize().toString());
   }
 
@@ -297,10 +306,7 @@ public final class FdpCamelBindings {
   }
 
   public static String resolveUri(
-      String rawUri,
-      SecretResolver secrets,
-      Set<String> allowedSchemes,
-      Path allowedFileRoot) {
+      String rawUri, SecretResolver secrets, Set<String> allowedSchemes, Path allowedFileRoot) {
     validateRawUriSchemeAndPath(rawUri, allowedSchemes, allowedFileRoot);
     Matcher matcher = SECRET_TOKEN.matcher(rawUri);
     StringBuffer resolved = new StringBuffer();
@@ -345,8 +351,7 @@ public final class FdpCamelBindings {
     Path root = allowedRoot.toAbsolutePath().normalize();
     Path normalized = target.toAbsolutePath().normalize();
     if (!normalized.startsWith(root)) {
-      throw new SecurityException(
-          "Camel file path escapes allowedRoot (" + root + "): " + context);
+      throw new SecurityException("Camel file path escapes allowedRoot (" + root + "): " + context);
     }
   }
 
@@ -575,12 +580,16 @@ public final class FdpCamelBindings {
           consumer.close();
         }
       } catch (Exception ignored) {
+        System.getLogger(FdpCamelBindings.class.getName())
+            .log(System.Logger.Level.DEBUG, "Ignored close error", ignored);
       }
       try {
         if (context != null) {
           context.close();
         }
       } catch (Exception ignored) {
+        System.getLogger(FdpCamelBindings.class.getName())
+            .log(System.Logger.Level.DEBUG, "Ignored close error", ignored);
       }
     }
   }
@@ -667,12 +676,16 @@ public final class FdpCamelBindings {
           producer.close();
         }
       } catch (Exception ignored) {
+        System.getLogger(FdpCamelBindings.class.getName())
+            .log(System.Logger.Level.DEBUG, "Ignored close error", ignored);
       }
       try {
         if (context != null) {
           context.close();
         }
       } catch (Exception ignored) {
+        System.getLogger(FdpCamelBindings.class.getName())
+            .log(System.Logger.Level.DEBUG, "Ignored close error", ignored);
       }
     }
   }

@@ -36,9 +36,7 @@ class SparkBatchExecutionIT {
     Path csv = tempDir.resolve("spark-in.csv");
     Files.writeString(
         csv,
-        "id,name,note\n"
-            + "s-1,alice,\"hello, world\"\n"
-            + "s-2,bob,\"quoted \"\"text\"\"\"\n",
+        "id,name,note\n" + "s-1,alice,\"hello, world\"\n" + "s-2,bob,\"quoted \"\"text\"\"\"\n",
         StandardCharsets.UTF_8);
 
     String yaml =

@@ -39,7 +39,8 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
 
   @FunctionalInterface
   public interface WorkloadApplier {
-    void apply(String namespace, String targetKind, String targetName, Map<String, Object> manifest);
+    void apply(
+        String namespace, String targetKind, String targetName, Map<String, Object> manifest);
 
     default ObservedChild observe(String namespace, String targetKind, String targetName) {
       return new ObservedChild("Pending", null, null, "Submitted; awaiting child status");
@@ -126,8 +127,7 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
           (crSpec.getRunId() != null && !crSpec.getRunId().isBlank())
               ? crSpec.getRunId()
               : plan.specDigest().substring(0, 8);
-      String shortKey =
-          stableRun.length() > 12 ? stableRun.substring(0, 12) : stableRun;
+      String shortKey = stableRun.length() > 12 ? stableRun.substring(0, 12) : stableRun;
       String targetName = sanitizeK8sName("fdp-" + name + "-" + shortKey);
 
       String deploymentRevision =
@@ -190,7 +190,9 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
       }
       resource.setStatus(status);
       boolean active =
-          "Pending".equals(newPhase) || "Running".equals(newPhase) || "Reconciling".equals(newPhase);
+          "Pending".equals(newPhase)
+              || "Running".equals(newPhase)
+              || "Reconciling".equals(newPhase);
       return active
           ? UpdateControl.patchStatus(resource).rescheduleAfter(Duration.ofSeconds(15))
           : UpdateControl.patchStatus(resource);
@@ -262,7 +264,8 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
     manifest.put(
         "taskManagerMemory",
         spec.getTaskManagerMemory() == null ? "2048m" : spec.getTaskManagerMemory());
-    manifest.put("upgradeMode", spec.getUpgradeMode() == null ? "last-state" : spec.getUpgradeMode());
+    manifest.put(
+        "upgradeMode", spec.getUpgradeMode() == null ? "last-state" : spec.getUpgradeMode());
     manifest.put("executionMode", plan.executionMode().name());
     manifest.put("delivery", spec.getDelivery());
     return manifest;

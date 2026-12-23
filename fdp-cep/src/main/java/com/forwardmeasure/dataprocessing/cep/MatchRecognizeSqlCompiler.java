@@ -23,31 +23,31 @@ public final class MatchRecognizeSqlCompiler {
     String country = spec.crossBorderField();
 
     return """
-        SELECT
-          %s AS account_id,
-          match_start,
-          match_end,
-          tx_count,
-          total_amount,
-          cross_border_country
-        FROM %s
-        MATCH_RECOGNIZE (
-          PARTITION BY %s
-          ORDER BY %s
-          MEASURES
-            FIRST(SMALL_TX.%s) AS match_start,
-            CROSS_BORDER.%s AS match_end,
-            COUNT(SMALL_TX.amount) AS tx_count,
-            SUM(SMALL_TX.amount) + CROSS_BORDER.amount AS total_amount,
-            CROSS_BORDER.%s AS cross_border_country
-          ONE ROW PER MATCH
-          AFTER MATCH SKIP PAST LAST ROW
-          PATTERN (SMALL_TX{%d,%d} CROSS_BORDER) WITHIN INTERVAL '%d' SECOND
-          DEFINE
-            SMALL_TX AS SMALL_TX.amount >= %s AND SMALL_TX.amount < %s,
-            CROSS_BORDER AS CROSS_BORDER.%s <> FIRST(SMALL_TX.%s)
-        )
-        """
+    SELECT
+      %s AS account_id,
+      match_start,
+      match_end,
+      tx_count,
+      total_amount,
+      cross_border_country
+    FROM %s
+    MATCH_RECOGNIZE (
+      PARTITION BY %s
+      ORDER BY %s
+      MEASURES
+        FIRST(SMALL_TX.%s) AS match_start,
+        CROSS_BORDER.%s AS match_end,
+        COUNT(SMALL_TX.amount) AS tx_count,
+        SUM(SMALL_TX.amount) + CROSS_BORDER.amount AS total_amount,
+        CROSS_BORDER.%s AS cross_border_country
+      ONE ROW PER MATCH
+      AFTER MATCH SKIP PAST LAST ROW
+      PATTERN (SMALL_TX{%d,%d} CROSS_BORDER) WITHIN INTERVAL '%d' SECOND
+      DEFINE
+        SMALL_TX AS SMALL_TX.amount >= %s AND SMALL_TX.amount < %s,
+        CROSS_BORDER AS CROSS_BORDER.%s <> FIRST(SMALL_TX.%s)
+    )
+    """
         .formatted(
             key,
             table,

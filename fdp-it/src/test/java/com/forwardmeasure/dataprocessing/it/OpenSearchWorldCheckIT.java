@@ -83,7 +83,8 @@ class OpenSearchWorldCheckIT {
 
     String baseUrl = OPENSEARCH.getHttpHostAddress();
     String index = "fdp-worldcheck-it";
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadDelimitedFile
@@ -113,7 +114,8 @@ class OpenSearchWorldCheckIT {
                 id_field: "UID"
                 batch_size: 2
                 index_settings_file: "%s"
-        """.formatted(baseUrl, index, settings);
+        """
+            .formatted(baseUrl, index, settings);
 
     PipelineSpec spec =
         new PipelineSpec(

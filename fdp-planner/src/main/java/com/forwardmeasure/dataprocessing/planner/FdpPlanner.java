@@ -25,8 +25,8 @@ import org.apache.beam.sdk.extensions.yaml.frontend.planning.PlannedNode;
 
 /**
  * Pure-Java planner built on {@code apache-beam-yaml-java}. Validates YAML 1.2 syntax, DAG
- * topology, schemas, secret-reference hygiene (forbids inline passwords/tokens), and CEP
- * guardrails (mandatory {@code within} and bounded {@code max_states_per_key}).
+ * topology, schemas, secret-reference hygiene (forbids inline passwords/tokens), and CEP guardrails
+ * (mandatory {@code within} and bounded {@code max_states_per_key}).
  */
 public final class FdpPlanner {
 
@@ -75,23 +75,46 @@ public final class FdpPlanner {
     BindingCatalogue cat = BindingCatalogue.standard();
     List<BindingDescriptor> fdpDescriptors =
         List.of(
-            new BindingDescriptor("ReadFromPulsar", "fdp.pulsar.read", "1.0.0", true, false, false, "sdk"),
-            new BindingDescriptor("WriteToPulsar", "fdp.pulsar.write", "1.0.0", false, true, false, "sdk"),
-            new BindingDescriptor("ReadFromKafka", "beam-yaml.kafka.read", "1.0.0", true, false, false, "sdk"),
-            new BindingDescriptor("WriteToKafka", "beam-yaml.kafka.write", "1.0.0", false, true, false, "sdk"),
-            new BindingDescriptor("ReadFromJdbc", "fdp.jdbc.read", "1.0.0", true, false, false, "sdk"),
-            new BindingDescriptor("WriteToJdbc", "fdp.jdbc.write", "1.0.0", false, true, false, "sdk"),
-            new BindingDescriptor("WriteToOpenSearch", "fdp.opensearch.write", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadFromCamel", "fdp.camel.read", "1.0.0", true, false, false, "sdk"),
-            new BindingDescriptor("WriteToCamel", "fdp.camel.write", "1.0.0", false, true, true, "sdk"),
-            new BindingDescriptor("ReadFromText", "beam-yaml.files.read-text", "1.0.0", true, false, false, "sdk"),
-            new BindingDescriptor("WriteToText", "beam-yaml.files.write-text", "1.0.0", false, true, false, "sdk"),
-            new BindingDescriptor("ReadDelimitedFile", "fdp.files.csv.read", "1.0.0", true, false, false, "sdk"),
-            new BindingDescriptor("ValidateContract", "fdp.contract.validate", "1.0.0", false, false, true, "sdk"),
-            new BindingDescriptor("NormalizeFields", "fdp.fields.normalize", "1.0.0", false, false, false, "sdk"),
-            new BindingDescriptor("TransformPayload", "fdp.payload.transform", "1.0.0", false, false, true, "sdk"),
-            new BindingDescriptor("ValidateJsonSchema", "fdp.schema.validate", "1.0.0", false, false, true, "sdk"),
-            new BindingDescriptor("DetectPattern", "fdp.cep.detect-pattern", "1.0.0", false, false, false, "flink-cep"));
+            new BindingDescriptor(
+                "ReadFromPulsar", "fdp.pulsar.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor(
+                "WriteToPulsar", "fdp.pulsar.write", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor(
+                "ReadFromKafka", "beam-yaml.kafka.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor(
+                "WriteToKafka", "beam-yaml.kafka.write", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor(
+                "ReadFromJdbc", "fdp.jdbc.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor(
+                "WriteToJdbc", "fdp.jdbc.write", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor(
+                "WriteToOpenSearch", "fdp.opensearch.write", "1.0.0", false, true, true, "sdk"),
+            new BindingDescriptor(
+                "ReadFromCamel", "fdp.camel.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor(
+                "WriteToCamel", "fdp.camel.write", "1.0.0", false, true, true, "sdk"),
+            new BindingDescriptor(
+                "ReadFromText", "beam-yaml.files.read-text", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor(
+                "WriteToText", "beam-yaml.files.write-text", "1.0.0", false, true, false, "sdk"),
+            new BindingDescriptor(
+                "ReadDelimitedFile", "fdp.files.csv.read", "1.0.0", true, false, false, "sdk"),
+            new BindingDescriptor(
+                "ValidateContract", "fdp.contract.validate", "1.0.0", false, false, true, "sdk"),
+            new BindingDescriptor(
+                "NormalizeFields", "fdp.fields.normalize", "1.0.0", false, false, false, "sdk"),
+            new BindingDescriptor(
+                "TransformPayload", "fdp.payload.transform", "1.0.0", false, false, true, "sdk"),
+            new BindingDescriptor(
+                "ValidateJsonSchema", "fdp.schema.validate", "1.0.0", false, false, true, "sdk"),
+            new BindingDescriptor(
+                "DetectPattern",
+                "fdp.cep.detect-pattern",
+                "1.0.0",
+                false,
+                false,
+                false,
+                "flink-cep"));
     for (BindingDescriptor d : fdpDescriptors) {
       cat = cat.with(d);
     }
@@ -132,13 +155,7 @@ public final class FdpPlanner {
     }
 
     return new FdpExecutionPlan(
-        spec,
-        digest,
-        spec.executionMode(),
-        plan,
-        !cepNodes.isEmpty(),
-        cepNodes,
-        resolvedSchemas);
+        spec, digest, spec.executionMode(), plan, !cepNodes.isEmpty(), cepNodes, resolvedSchemas);
   }
 
   public static void validateOuterSpec(PipelineSpec spec) {
@@ -268,12 +285,16 @@ public final class FdpPlanner {
                 + node.type()
                 + "' at node '"
                 + node.nodeId()
-                + "' (non-transactional sink); request AT_LEAST_ONCE or use WriteToOpenSearch with id_field");
+                + "' (non-transactional sink); request AT_LEAST_ONCE or use WriteToOpenSearch with"
+                + " id_field");
       }
     }
   }
 
-  /** Parses {@code 15m}, {@code 30s}, {@code 2h}, {@code 1d}, or ISO-8601 {@code PT15M}; rejects non-durations like {@code forever}. */
+  /**
+   * Parses {@code 15m}, {@code 30s}, {@code 2h}, {@code 1d}, or ISO-8601 {@code PT15M}; rejects
+   * non-durations like {@code forever}.
+   */
   public static java.time.Duration parseBoundedDuration(String raw, String nodeId) {
     if (raw == null || raw.isBlank()) {
       throw new IllegalArgumentException(

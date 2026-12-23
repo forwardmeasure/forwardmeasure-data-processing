@@ -28,13 +28,7 @@ public record GenericSequenceRuleSpec(
     List<StepSpec> steps)
     implements Serializable {
 
-  public record StepSpec(
-      String name,
-      int min,
-      int max,
-      String field,
-      String op,
-      String value)
+  public record StepSpec(String name, int min, int max, String field, String op, String value)
       implements Serializable {
     public StepSpec {
       if (name == null || name.isBlank()) {
@@ -103,8 +97,7 @@ public record GenericSequenceRuleSpec(
   public Pattern<Map<String, Object>, ?> compilePattern() {
     StepSpec first = steps.get(0);
     Pattern<Map<String, Object>, ?> pattern =
-        Pattern.<Map<String, Object>>begin(
-                first.name(), AfterMatchSkipStrategy.skipPastLastEvent())
+        Pattern.<Map<String, Object>>begin(first.name(), AfterMatchSkipStrategy.skipPastLastEvent())
             .where(new StepCondition(first));
     if (first.min() > 1 || first.max() > 1) {
       pattern = pattern.times(first.min(), first.max());

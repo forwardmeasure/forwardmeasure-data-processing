@@ -35,7 +35,10 @@ import org.apache.beam.sdk.values.Row;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Unit & Flink 2.2 local verification for FdpPlanner, NormalizeFields, ValidateContract, and ReadDelimitedFile. */
+/**
+ * Unit & Flink 2.2 local verification for FdpPlanner, NormalizeFields, ValidateContract, and
+ * ReadDelimitedFile.
+ */
 class FdpPlannerAndCompilerTest {
 
   @TempDir Path tempDir;
@@ -126,7 +129,8 @@ class FdpPlannerAndCompilerTest {
             + "003|mystery_kind|IGNORED|\n",
         StandardCharsets.UTF_8);
 
-    String yaml = """
+    String yaml =
+        """
         pipeline:
           transforms:
             - type: ReadDelimitedFile
@@ -173,35 +177,39 @@ class FdpPlannerAndCompilerTest {
 
     PCollection<Row> good = compiled.rows(OutputRef.main("Check")).orThrow();
     PCollection<Row> dlq = compiled.rows(OutputRef.of("Check", "dlq")).orThrow();
-    PAssert.that(good).satisfies(rows -> {
-      int count = 0;
-      for (Row r : rows) {
-        count++;
-        String kind = r.getValue("KIND").toString();
-        assertTrue("person".equals(kind) || "organization".equals(kind));
-      }
-      assertEquals(2, count);
-      return null;
-    });
-    PAssert.that(dlq).satisfies(rows -> {
-      int count = 0;
-      var mapper = FdpCoreBindings.errorObjectMapper();
-      for (Row r : rows) {
-        count++;
-        String err = r.getValue("error_message").toString();
-        try {
-          ErrorRecord rec = mapper.readValue(err, ErrorRecord.class);
-          assertEquals("Check", rec.stage());
-          assertEquals("ENUM_VALUE_INVALID", rec.reasonCode());
-          assertEquals("KIND", rec.fieldPath());
-          assertEquals("mystery_kind", rec.offendingValue());
-        } catch (Exception e) {
-          throw new AssertionError("DLQ payload is not a valid ErrorRecord: " + err, e);
-        }
-      }
-      assertEquals(1, count);
-      return null;
-    });
+    PAssert.that(good)
+        .satisfies(
+            rows -> {
+              int count = 0;
+              for (Row r : rows) {
+                count++;
+                String kind = r.getValue("KIND").toString();
+                assertTrue("person".equals(kind) || "organization".equals(kind));
+              }
+              assertEquals(2, count);
+              return null;
+            });
+    PAssert.that(dlq)
+        .satisfies(
+            rows -> {
+              int count = 0;
+              var mapper = FdpCoreBindings.errorObjectMapper();
+              for (Row r : rows) {
+                count++;
+                String err = r.getValue("error_message").toString();
+                try {
+                  ErrorRecord rec = mapper.readValue(err, ErrorRecord.class);
+                  assertEquals("Check", rec.stage());
+                  assertEquals("ENUM_VALUE_INVALID", rec.reasonCode());
+                  assertEquals("KIND", rec.fieldPath());
+                  assertEquals("mystery_kind", rec.offendingValue());
+                } catch (Exception e) {
+                  throw new AssertionError("DLQ payload is not a valid ErrorRecord: " + err, e);
+                }
+              }
+              assertEquals(1, count);
+              return null;
+            });
 
     assertEquals(PipelineResult.State.DONE, compiled.pipeline().run().waitUntilFinish());
 
@@ -212,8 +220,7 @@ class FdpPlannerAndCompilerTest {
         FdpCompiler.withBindings(FdpFileBindings.all(tempDir))
             .compile(strictPlan, FdpFlinkRuntime.optionsFor(strictPlan, "[local]", 5_000L));
     Exception ratioEx =
-        assertThrows(
-            Exception.class, () -> strictCompiled.pipeline().run().waitUntilFinish());
+        assertThrows(Exception.class, () -> strictCompiled.pipeline().run().waitUntilFinish());
     String causeChain = collectMessages(ratioEx);
     assertTrue(causeChain.contains("max_error_ratio exceeded"), causeChain);
   }
@@ -379,8 +386,7 @@ class FdpPlannerAndCompilerTest {
         IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("forever", "rule"));
     assertThrows(
         IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("0s", "rule"));
-    assertThrows(
-        IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("", "rule"));
+    assertThrows(IllegalArgumentException.class, () -> FdpPlanner.parseBoundedDuration("", "rule"));
     assertEquals(Duration.ofMinutes(10), FdpPlanner.parseBoundedDuration("10m", "rule"));
     assertEquals(Duration.ofSeconds(45), FdpPlanner.parseBoundedDuration("PT45S", "rule"));
 
@@ -389,8 +395,7 @@ class FdpPlannerAndCompilerTest {
         List.of("001", "Smith, \"José\"", "GB"),
         PayloadTransformStep.parseDelimitedRecord("001,\"Smith, \"\"José\"\"\",GB", ","));
     try (BufferedReader reader =
-        new BufferedReader(
-            new StringReader("001,\"Line 1\nLine 2\",GB\n002,Single,US\n"))) {
+        new BufferedReader(new StringReader("001,\"Line 1\nLine 2\",GB\n002,Single,US\n"))) {
       assertEquals("001,\"Line 1\nLine 2\",GB", PayloadTransformStep.readLogicalRecord(reader));
       assertEquals("002,Single,US", PayloadTransformStep.readLogicalRecord(reader));
       assertEquals(null, PayloadTransformStep.readLogicalRecord(reader));

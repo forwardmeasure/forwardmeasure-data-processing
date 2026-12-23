@@ -37,8 +37,7 @@ import org.testcontainers.pulsar.PulsarContainer;
 @Testcontainers(disabledWithoutDocker = true)
 class PulsarFlinkIT {
 
-  @Container
-  static final PulsarContainer PULSAR = new PulsarContainer("apachepulsar/pulsar:4.0.1");
+  @Container static final PulsarContainer PULSAR = new PulsarContainer("apachepulsar/pulsar:4.0.1");
 
   @Test
   void chainsTwoFdpPipelinesBetweenRealPulsarTopicsPreservingKeysAndRawPayloads() throws Exception {
@@ -82,7 +81,8 @@ class PulsarFlinkIT {
         """
             .formatted(serviceUrl, inTopic, serviceUrl, midTopic);
 
-    // Stage 2 reads Stage 1's output with the EXACT same filter — would fail if key=value corrupted body
+    // Stage 2 reads Stage 1's output with the EXACT same filter — would fail if key=value corrupted
+    // body
     String stage2Yaml =
         """
         pipeline:

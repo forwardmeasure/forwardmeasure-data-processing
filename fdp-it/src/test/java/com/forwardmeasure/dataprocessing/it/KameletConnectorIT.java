@@ -20,8 +20,6 @@ import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import com.forwardmeasure.dataprocessing.runtime.flink.FdpFlinkRuntime;
 import com.sun.net.httpserver.HttpServer;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -42,8 +40,8 @@ import org.junit.jupiter.api.io.TempDir;
  * <ul>
  *   <li>Every curated Kamelet in {@link FdpKameletCatalog#DEFAULT_ALLOWED_KAMELETS} loads cleanly
  *       from {@code camel-kamelets:4.23.0} with real JSON Schema metadata.
- *   <li>Allowlist, role ({@code source}/{@code sink}), JSON Schema validation, and {@code secret://}
- *       hygiene reject bad configs before execution.
+ *   <li>Allowlist, role ({@code source}/{@code sink}), JSON Schema validation, and {@code
+ *       secret://} hygiene reject bad configs before execution.
  *   <li>End-to-end Flink 2.2.1 execution through the real {@code http-sink} Kamelet (hitting an
  *       embedded JDK {@link HttpServer}).
  *   <li>{@code allowedRoot} confines {@code file:} URIs against worker path traversal.

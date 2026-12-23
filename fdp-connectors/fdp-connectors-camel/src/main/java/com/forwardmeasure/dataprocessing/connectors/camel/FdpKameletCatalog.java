@@ -123,8 +123,7 @@ public final class FdpKameletCatalog {
           "Kamelet '" + kameletName + "' is not allowlisted; allowed: " + allowedKamelets);
     }
     String resource = "kamelets/" + kameletName + ".kamelet.yaml";
-    try (InputStream in =
-        FdpKameletCatalog.class.getClassLoader().getResourceAsStream(resource)) {
+    try (InputStream in = FdpKameletCatalog.class.getClassLoader().getResourceAsStream(resource)) {
       if (in == null) {
         throw new IllegalArgumentException(
             "Kamelet descriptor not found on classpath: " + resource);
@@ -201,10 +200,7 @@ public final class FdpKameletCatalog {
         JsonSchemaValidatorSupport.validate(meta.definitionJson(), validationDoc.toString());
     if (!violations.isEmpty()) {
       throw new IllegalArgumentException(
-          "Invalid properties for Kamelet '"
-              + kameletName
-              + "': "
-              + String.join("; ", violations));
+          "Invalid properties for Kamelet '" + kameletName + "': " + String.join("; ", violations));
     }
     return meta;
   }
@@ -243,7 +239,8 @@ public final class FdpKameletCatalog {
         }
         String safeKey = URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8);
         String safeVal = val == null ? "" : val;
-        // Wrap in Camel's RAW(...) so URLs/secrets containing :, /, &, ?, = pass verbatim to {{prop}}
+        // Wrap in Camel's RAW(...) so URLs/secrets containing :, /, &, ?, = pass verbatim to
+        // {{prop}}
         sb.append(safeKey).append("=RAW(").append(safeVal).append(')');
       }
     }
@@ -255,7 +252,12 @@ public final class FdpKameletCatalog {
     Map<String, String> safe = new LinkedHashMap<>();
     if (rawProperties != null) {
       rawProperties.forEach(
-          (k, v) -> safe.put(k, (v != null && SecretRef.isSecretRef(v)) ? v : (isSecretName(k) ? "<redacted>" : v)));
+          (k, v) ->
+              safe.put(
+                  k,
+                  (v != null && SecretRef.isSecretRef(v))
+                      ? v
+                      : (isSecretName(k) ? "<redacted>" : v)));
     }
     return "kamelet:" + kameletName + safe;
   }

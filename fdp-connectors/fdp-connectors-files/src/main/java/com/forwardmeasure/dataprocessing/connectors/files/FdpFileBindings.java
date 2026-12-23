@@ -104,8 +104,7 @@ public final class FdpFileBindings {
                 .apply(
                     node.beamLabel(),
                     ParDo.of(
-                        new DelimitedFileReadDoFn(
-                            delimiter, charset.name(), keptIndices, schema)))
+                        new DelimitedFileReadDoFn(delimiter, charset.name(), keptIndices, schema)))
                 .setRowSchema(schema);
         return Map.of("main", pc);
       }

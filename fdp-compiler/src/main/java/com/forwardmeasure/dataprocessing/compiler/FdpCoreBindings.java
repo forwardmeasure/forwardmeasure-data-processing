@@ -398,7 +398,10 @@ public final class FdpCoreBindings {
     return mapper.writeValueAsString(obj);
   }
 
-  /** Converts a transformed JSON (or raw single-column XML/TSV) string into a typed Beam {@link Row}. */
+  /**
+   * Converts a transformed JSON (or raw single-column XML/TSV) string into a typed Beam {@link
+   * Row}.
+   */
   public static Row payloadToRow(String payload, Schema schema, ObjectMapper mapper)
       throws Exception {
     if (schema.getFieldCount() == 1) {
@@ -496,7 +499,8 @@ public final class FdpCoreBindings {
       throw new IllegalArgumentException(
           "ValidateJsonSchema at "
               + nodeId
-              + " requires 'schema_json', 'schema_url', 'output_schema_url', or 'input_schema_url'");
+              + " requires 'schema_json', 'schema_url', 'output_schema_url', or"
+              + " 'input_schema_url'");
     }
     if (schemaResolver == null) {
       throw new IllegalStateException(
