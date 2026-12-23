@@ -92,6 +92,7 @@ launcher:
 
 migrations:
   enabled: {{ .Values.migrations.enabled }}
+  backoffLimit: {{ dig "platform" "dependencyRetry" "attempts" 10 .Values }}
   image:
     repository: {{ .Values.imageVersions.migrations.repository | quote }}
     tag: {{ .Values.imageVersions.migrations.tag | quote }}
