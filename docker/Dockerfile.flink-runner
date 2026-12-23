@@ -1,0 +1,7 @@
+# Non-root production Dockerfile for FDP Flink 2.2 runner
+FROM eclipse-temurin:25-jre-alpine
+RUN addgroup -S fdp && adduser -S -G fdp -u 10001 fdp && mkdir -p /opt/fdp /etc/fdp/plan /var/run/fdp/secrets && chown -R fdp:fdp /opt/fdp
+USER 10001:10001
+WORKDIR /opt/fdp
+COPY fdp-runtime-flink/target/fdp-runtime-flink-*.jar /opt/fdp/fdp-runner.jar
+ENTRYPOINT ["java", "-cp", "/opt/fdp/fdp-runner.jar", "com.forwardmeasure.dataprocessing.runtime.flink.FdpRunnerMain"]

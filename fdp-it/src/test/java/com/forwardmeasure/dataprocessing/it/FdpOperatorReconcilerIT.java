@@ -1,6 +1,7 @@
 package com.forwardmeasure.dataprocessing.it;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.forwardmeasure.dataprocessing.operator.DataPipeline;
@@ -11,12 +12,26 @@ import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
-/** Verifies kube-native DataPipeline CRD reconciliation: BOUNDED->Job, CONTINUOUS->FlinkDeployment, drift, and Invalid status. */
+/**
+ * Verifies honest kube-native DataPipeline CRD reconciliation:
+ *
+ * <ul>
+ *   <li>BOUNDED -> Job, CONTINUOUS -> FlinkDeployment carrying plan YAML and expected digest.
+ *   <li>Reports observed child status (Pending -> Running -> Succeeded), never fake Ready on apply.
+ *   <li>Image-only bump triggers re-apply via deploymentRevision.
+ *   <li>Never silently reruns a terminal bounded Job.
+ *   <li>Transient infrastructure failures propagate for JOSDK retry instead of setting Invalid.
+ *   <li>Rejects namespace/tenant mismatch when {@code enforceNamespaceTenant} is enabled.
+ * </ul>
+ */
 class FdpOperatorReconcilerIT {
 
-  private static final String VALID_YAML = """
+  private static final String VALID_YAML =
+      """
       pipeline:
         transforms:
           - type: Create
@@ -27,42 +42,93 @@ class FdpOperatorReconcilerIT {
       """;
 
   @Test
-  void reconcilesBoundedToJobContinuousToFlinkDeploymentAndHandlesDriftAndInvalidSpec() {
+  void reconcilesHonestlyObservesChildStatusHandlesImageBumpAndRetriesTransientErrors() {
     List<String> applied = new ArrayList<>();
-    DataPipelineReconciler reconciler =
-        new DataPipelineReconciler(
-            new FdpPlanner(),
-            (ns, kind, name, manifest) -> applied.add(ns + "/" + kind + "/" + name));
+    List<String> deleted = new ArrayList<>();
+    AtomicReference<String> childPhase = new AtomicReference<>("Pending");
+    AtomicBoolean failTransient = new AtomicBoolean(false);
+    DataPipelineReconciler.WorkloadApplier applier =
+        new DataPipelineReconciler.WorkloadApplier() {
+          @Override
+          public void apply(
+              String ns, String kind, String name, Map<String, Object> manifest) {
+            if (failTransient.get()) {
+              throw new IllegalStateException("Temporary Kubernetes API 503");
+            }
+            assertTrue(String.valueOf(manifest.get("pipelineYaml")).contains("Seed"));
+            assertTrue(String.valueOf(manifest.get("expectedDigest")).length() == 64);
+            applied.add(ns + "/" + kind + "/" + name);
+          }
 
-    DataPipeline bounded = resource("orders-batch", "ns-a", "tenant-a", "BOUNDED", VALID_YAML, 2);
+          @Override
+          public DataPipelineReconciler.ObservedChild observe(
+              String ns, String kind, String name) {
+            return new DataPipelineReconciler.ObservedChild(
+                childPhase.get(), "uid-" + name, "job-" + name, "Observed " + childPhase.get());
+          }
+
+          @Override
+          public void delete(String ns, String kind, String name) {
+            deleted.add(ns + "/" + kind + "/" + name);
+          }
+        };
+
+    DataPipelineReconciler reconciler =
+        new DataPipelineReconciler(new FdpPlanner(), applier, true);
+
+    DataPipeline bounded = resource("orders-batch", "tenant-a", "tenant-a", "BOUNDED", VALID_YAML, 2);
     reconciler.reconcile(bounded, null);
-    assertEquals("Ready", bounded.getStatus().getPhase());
+    assertEquals("Pending", bounded.getStatus().getPhase());
     assertEquals("Job", bounded.getStatus().getTargetKind());
     assertEquals("beam-flink-2.2", bounded.getStatus().getLoweringBackend());
     assertEquals(1, applied.size());
 
-    // Re-reconcile same digest -> no redundant apply
+    // Observe Running then Succeeded without redundant apply
+    childPhase.set("Running");
+    reconciler.reconcile(bounded, null);
+    assertEquals("Running", bounded.getStatus().getPhase());
+    assertEquals(1, applied.size());
+
+    childPhase.set("Succeeded");
+    reconciler.reconcile(bounded, null);
+    assertEquals("Succeeded", bounded.getStatus().getPhase());
+    // Re-reconcile terminal Job -> never reruns
     reconciler.reconcile(bounded, null);
     assertEquals(1, applied.size());
-    assertEquals("Up to date", bounded.getStatus().getMessage());
 
-    // Mutate parallelism -> digest drifts -> re-applies
-    bounded.getSpec().setParallelism(4);
+    // Image-only bump changes deploymentRevision -> triggers re-apply
+    childPhase.set("Pending");
+    bounded.getSpec().setImageRef("ghcr.io/forwardmeasure/fdp-runtime-flink:0.2.0");
     reconciler.reconcile(bounded, null);
     assertEquals(2, applied.size());
 
     // CONTINUOUS -> FlinkDeployment
-    DataPipeline continuous = resource("orders-stream", "ns-a", "tenant-a", "CONTINUOUS", VALID_YAML, 2);
+    DataPipeline continuous =
+        resource("orders-stream", "tenant-a", "tenant-a", "CONTINUOUS", VALID_YAML, 2);
     reconciler.reconcile(continuous, null);
-    assertEquals("Ready", continuous.getStatus().getPhase());
+    assertEquals("Pending", continuous.getStatus().getPhase());
     assertEquals("FlinkDeployment", continuous.getStatus().getTargetKind());
 
-    // Invalid spec (plaintext secret) -> Invalid status, never applied
+    // Transient API failure propagates for JOSDK retry (does NOT mark Invalid)
+    failTransient.set(true);
+    DataPipeline transientDp =
+        resource("retry-pipe", "tenant-a", "tenant-a", "BOUNDED", VALID_YAML, 1);
+    assertThrows(IllegalStateException.class, () -> reconciler.reconcile(transientDp, null));
+    failTransient.set(false);
+
+    // Namespace/tenant mismatch -> Invalid, never applied
     int before = applied.size();
+    DataPipeline crossTenant =
+        resource("bad-ns", "other-ns", "tenant-a", "BOUNDED", VALID_YAML, 1);
+    reconciler.reconcile(crossTenant, null);
+    assertEquals("Invalid", crossTenant.getStatus().getPhase());
+    assertEquals(before, applied.size());
+
+    // Plaintext secret -> Invalid, never applied
     DataPipeline invalid =
         resource(
             "bad-pipe",
-            "ns-a",
+            "tenant-a",
             "tenant-a",
             "BOUNDED",
             """

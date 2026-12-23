@@ -1,5 +1,7 @@
 package com.forwardmeasure.dataprocessing.launcher;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.authzen.ActiveOrganization;
 import com.forwardmeasure.authzen.AuthorizationRequest;
 import com.forwardmeasure.authzen.AuthorizationService;
@@ -8,6 +10,7 @@ import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.RunAccepted;
 import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.api.RunStatus;
+import com.forwardmeasure.dataprocessing.api.SpecDigest;
 import com.forwardmeasure.dataprocessing.api.ValidationResult;
 import com.forwardmeasure.dataprocessing.launcher.auth.DataProcessingAuthorizationAction;
 import com.forwardmeasure.dataprocessing.launcher.auth.DataProcessingAuthorizationResources;
@@ -15,8 +18,10 @@ import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import com.forwardmeasure.platform.api.JsonTrees;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -26,9 +31,20 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Framework-neutral admission and idempotency service over {@link PipelineRunRepository}, guarded
- * on every operation by ForwardMeasure AuthZEN ({@link AuthorizationService}). Zero {@code
- * EntityManager} access here (technical-vision §16.1 / §18).
+ * Framework-neutral admission, idempotency, and durable snapshot service over {@link
+ * PipelineRunRepository}, guarded on every operation by ForwardMeasure AuthZEN ({@link
+ * AuthorizationService}). Zero {@code EntityManager} access here (technical-vision §16.1 / §18).
+ *
+ * <p>Enforces:
+ *
+ * <ul>
+ *   <li>Single tenant identity: {@code spec.tenant_id} must match the authenticated organization.
+ *   <li>Immutable replay: checks {@code request_fingerprint} BEFORE re-resolving mutable schemas.
+ *   <li>Durable dispatch snapshot: persists {@code pipeline_yaml}, pinned {@code
+ *       resolved_schemas_json}, delivery, parallelism, and error policy inside the admission row.
+ *   <li>Honest cancellation: never overwrites terminal runs; transitions dispatched runs to {@code
+ *       CANCEL_REQUESTED} until the controller confirms termination.
+ * </ul>
  */
 @Singleton
 @Transactional
@@ -38,7 +54,7 @@ public class PipelineLaunchService {
     private final String correlationId;
 
     public CorrelationIdReusedException(String correlationId) {
-      super("Correlation ID already admitted with different spec digest: " + correlationId);
+      super("Correlation ID already admitted with different request fingerprint: " + correlationId);
       this.correlationId = correlationId;
     }
 
@@ -46,6 +62,8 @@ public class PipelineLaunchService {
       return correlationId;
     }
   }
+
+  private static final ObjectMapper MAPPER = JsonTrees.mapper();
 
   private final FdpPlanner planner;
   private final PipelineRunRepository runs;
@@ -62,6 +80,7 @@ public class PipelineLaunchService {
   public ValidationResult validate(ActiveOrganization organization, PipelineSpec spec) {
     Objects.requireNonNull(organization, "organization");
     Objects.requireNonNull(spec, "spec");
+    enforceTenantMatchesOrg(organization, spec);
     authorization.requireAuthorized(
         new AuthorizationRequest(
             organization,
@@ -77,38 +96,61 @@ public class PipelineLaunchService {
   public RunAccepted admit(ActiveOrganization organization, LaunchRequest request) {
     Objects.requireNonNull(organization, "organization");
     Objects.requireNonNull(request, "request");
+    if (request.correlationId() == null
+        || request.correlationId().isBlank()
+        || request.correlationId().length() > 256) {
+      throw new IllegalArgumentException(
+          "correlation_id must be non-blank and <= 256 characters");
+    }
+    PipelineSpec spec = Objects.requireNonNull(request.spec(), "spec");
+    String tenantId = enforceTenantMatchesOrg(organization, spec);
     authorization.requireAuthorized(
         new AuthorizationRequest(
             organization,
             DataProcessingAuthorizationResources.pipelineRun(request.correlationId()),
             DataProcessingAuthorizationAction.PIPELINE_RUN_LAUNCH,
             UUID.randomUUID(),
-            Map.of("pipeline_name", request.spec().name())));
+            Map.of("pipeline_name", spec.name())));
 
-    String tenantId = organization.tenantId().value().toString();
-    FdpExecutionPlan plan = planner.plan(request.spec());
-
+    // Check immutable request fingerprint BEFORE resolving mutable remote schemas
+    String requestFingerprint = SpecDigest.sha256(spec);
     Optional<PipelineRunEntity> existing =
         runs.findByCorrelationId(tenantId, request.correlationId());
     if (existing.isPresent()) {
-      PipelineRunEntity prev = existing.get();
-      if (!prev.getSpecDigest().equals(plan.specDigest())) {
-        throw new CorrelationIdReusedException(request.correlationId());
-      }
-      return toAccepted(prev, true);
+      return replayOrConflict(existing.get(), request.correlationId(), requestFingerprint);
     }
 
+    FdpExecutionPlan plan = planner.plan(spec);
+    String resolvedSchemasJson = serializeResolvedSchemas(plan);
     PipelineRunEntity created =
         PipelineRunEntity.create(
             tenantId,
             request.correlationId(),
-            request.spec().name(),
+            spec.name(),
             plan.executionMode(),
             plan.specDigest(),
+            requestFingerprint,
+            spec.pipelineYaml(),
+            resolvedSchemasJson,
+            spec.delivery(),
+            spec.parallelism(),
+            spec.errors().output(),
+            spec.errors().maxErrorRatio(),
+            spec.errors().includeOffendingValue(),
             RunState.ACCEPTED,
-            "Admitted for " + plan.loweringBackend());
-    runs.persistAndFlush(created);
-    return toAccepted(created, false);
+            "Admitted for " + plan.loweringBackend() + " (dispatch pending)");
+    try {
+      runs.persistAndFlush(created);
+      return toAccepted(created, false);
+    } catch (PersistenceException conflict) {
+      // Concurrent replay race recovery: return winning admission if fingerprints match
+      Optional<PipelineRunEntity> winner =
+          runs.findByCorrelationId(tenantId, request.correlationId());
+      if (winner.isPresent()) {
+        return replayOrConflict(winner.get(), request.correlationId(), requestFingerprint);
+      }
+      throw conflict;
+    }
   }
 
   public Optional<RunStatus> status(ActiveOrganization organization, String runUuid) {
@@ -147,9 +189,43 @@ public class PipelineLaunchService {
       return false;
     }
     PipelineRunEntity entity = found.get();
-    entity.transitionTo(RunState.CANCELLED, "Cancellation requested");
-    runs.flush();
+    if (entity.requestCancel("Cancellation requested")) {
+      runs.flush();
+    }
     return true;
+  }
+
+  private static String enforceTenantMatchesOrg(ActiveOrganization org, PipelineSpec spec) {
+    String authTenant = org.tenantId().value().toString();
+    if (spec.tenantId() != null
+        && !spec.tenantId().isBlank()
+        && !authTenant.equals(spec.tenantId())) {
+      throw new IllegalArgumentException(
+          "spec.tenant_id '"
+              + spec.tenantId()
+              + "' does not match authenticated organization '"
+              + authTenant
+              + "'");
+    }
+    return authTenant;
+  }
+
+  private static RunAccepted replayOrConflict(
+      PipelineRunEntity prev, String correlationId, String requestFingerprint) {
+    String prevFp =
+        prev.getRequestFingerprint() != null ? prev.getRequestFingerprint() : prev.getSpecDigest();
+    if (!prevFp.equals(requestFingerprint)) {
+      throw new CorrelationIdReusedException(correlationId);
+    }
+    return toAccepted(prev, true);
+  }
+
+  private static String serializeResolvedSchemas(FdpExecutionPlan plan) {
+    try {
+      return MAPPER.writeValueAsString(plan.resolvedSchemas());
+    } catch (JsonProcessingException ex) {
+      throw new IllegalStateException("Failed to serialize resolved schemas", ex);
+    }
   }
 
   private static RunAccepted toAccepted(PipelineRunEntity e, boolean replayed) {

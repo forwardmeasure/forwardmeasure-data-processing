@@ -8,6 +8,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Root;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -71,5 +72,19 @@ public class PipelineRunRepository
         .setLockMode(LockModeType.PESSIMISTIC_WRITE)
         .getResultStream()
         .findFirst();
+  }
+
+  /** Lists durable runs awaiting initial dispatch to the Kubernetes operator/runner. */
+  public List<PipelineRunEntity> findByDispatchState(
+      PipelineRunEntity.DispatchState dispatchState, int limit) {
+    Objects.requireNonNull(dispatchState, "dispatchState");
+    CriteriaBuilder cb = criteriaBuilder();
+    CriteriaQuery<PipelineRunEntity> query = criteriaQuery();
+    Root<PipelineRunEntity> root = root(query);
+    query
+        .select(root)
+        .where(cb.equal(root.get(PipelineRunEntity_.dispatchState), dispatchState))
+        .orderBy(cb.asc(root.get(PipelineRunEntity_.id)));
+    return entityManager().createQuery(query).setMaxResults(Math.max(1, limit)).getResultList();
   }
 }

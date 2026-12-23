@@ -1,11 +1,19 @@
 package com.forwardmeasure.dataprocessing.operator;
 
+import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import io.fabric8.kubernetes.api.model.ConfigMap;
+import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
+import io.fabric8.kubernetes.api.model.EmptyDirVolumeSource;
 import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResourceBuilder;
+import io.fabric8.kubernetes.api.model.OwnerReference;
+import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
 import io.fabric8.kubernetes.api.model.PodSecurityContextBuilder;
 import io.fabric8.kubernetes.api.model.SecurityContextBuilder;
+import io.fabric8.kubernetes.api.model.VolumeBuilder;
+import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.fabric8.kubernetes.api.model.batch.v1.JobBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -16,10 +24,20 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Production {@link DataPipelineReconciler.WorkloadApplier} backed by Fabric8 server-side apply.
- * Dispatches {@code BOUNDED} pipelines as {@code batch/v1 Job} resources and {@code CONTINUOUS}
- * pipelines as Flink Kubernetes Operator {@code flink.apache.org/v1beta1 FlinkDeployment}
- * resources.
+ * Production {@link DataPipelineReconciler.WorkloadApplier} backed by Fabric8 server-side apply:
+ *
+ * <ul>
+ *   <li>Persists an immutable owned {@code ConfigMap} carrying {@code pipeline.yaml} and pinned
+ *       {@code resolved-schemas.json} mounted into the runner.
+ *   <li>Dispatches {@code BOUNDED} pipelines as hardened {@code batch/v1 Job} resources with a
+ *       writable {@code emptyDir} mounted at {@code /tmp} (for Netty/Beam/Flink native libs).
+ *   <li>Dispatches {@code CONTINUOUS} pipelines as Flink Kubernetes Operator {@code
+ *       flink.apache.org/v1beta1 FlinkDeployment} resources with {@code jarURI}, {@code
+ *       entryClass}, configurable JM/TM resources, {@code upgradeMode}, and optional checkpoint
+ *       storage.
+ *   <li>Attaches {@code ownerReferences} pointing to the parent {@code DataPipeline}, observes real
+ *       child status, and deletes superseded children cleanly on drift.
+ * </ul>
  */
 public final class Fabric8WorkloadApplier implements DataPipelineReconciler.WorkloadApplier {
 
@@ -33,6 +51,7 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
 
   private final KubernetesClient client;
   private final String defaultFlinkImage;
+  private final String defaultJarUri;
   private final String flinkVersion;
   private final String runnerServiceAccount;
   private final String pulsarServiceUrl;
@@ -43,9 +62,25 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
       String flinkVersion,
       String runnerServiceAccount,
       String pulsarServiceUrl) {
+    this(
+        client,
+        defaultFlinkImage,
+        "local:///opt/fdp/fdp-runner.jar",
+        flinkVersion,
+        runnerServiceAccount,
+        pulsarServiceUrl);
+  }
+
+  public Fabric8WorkloadApplier(
+      KubernetesClient client,
+      String defaultFlinkImage,
+      String defaultJarUri,
+      String flinkVersion,
+      String runnerServiceAccount,
+      String pulsarServiceUrl) {
     this.client = Objects.requireNonNull(client, "client");
-    this.defaultFlinkImage =
-        Objects.requireNonNull(defaultFlinkImage, "defaultFlinkImage");
+    this.defaultFlinkImage = Objects.requireNonNull(defaultFlinkImage, "defaultFlinkImage");
+    this.defaultJarUri = Objects.requireNonNull(defaultJarUri, "defaultJarUri");
     this.flinkVersion = Objects.requireNonNull(flinkVersion, "flinkVersion");
     this.runnerServiceAccount =
         Objects.requireNonNull(runnerServiceAccount, "runnerServiceAccount");
@@ -56,24 +91,129 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
   public void apply(
       String namespace, String targetKind, String targetName, Map<String, Object> manifest) {
     String ns = (namespace == null || namespace.isBlank()) ? "default" : namespace;
+    String configMapName = targetName + "-plan";
+    applyPlanConfigMap(ns, configMapName, manifest);
     if ("FlinkDeployment".equals(targetKind)) {
-      applyFlinkDeployment(ns, targetName, manifest);
+      applyFlinkDeployment(ns, targetName, configMapName, manifest);
     } else if ("Job".equals(targetKind)) {
-      applyBatchJob(ns, targetName, manifest);
+      applyBatchJob(ns, targetName, configMapName, manifest);
     } else {
       throw new IllegalArgumentException("Unsupported DataPipeline targetKind: " + targetKind);
     }
   }
 
-  private void applyBatchJob(String namespace, String name, Map<String, Object> manifest) {
+  @Override
+  public DataPipelineReconciler.ObservedChild observe(
+      String namespace, String targetKind, String targetName) {
+    String ns = (namespace == null || namespace.isBlank()) ? "default" : namespace;
+    if ("Job".equals(targetKind)) {
+      Job job = client.batch().v1().jobs().inNamespace(ns).withName(targetName).get();
+      if (job == null) {
+        return new DataPipelineReconciler.ObservedChild(
+            "Pending", null, null, "Job not yet visible in API server");
+      }
+      String uid = job.getMetadata() == null ? null : job.getMetadata().getUid();
+      var st = job.getStatus();
+      if (st != null && st.getSucceeded() != null && st.getSucceeded() > 0) {
+        return new DataPipelineReconciler.ObservedChild(
+            "Succeeded", uid, targetName, "Job completed successfully");
+      }
+      if (st != null && st.getFailed() != null && st.getFailed() > 0) {
+        return new DataPipelineReconciler.ObservedChild(
+            "Failed", uid, targetName, "Job failed (" + st.getFailed() + " attempt(s))");
+      }
+      if (st != null && st.getActive() != null && st.getActive() > 0) {
+        return new DataPipelineReconciler.ObservedChild(
+            "Running", uid, targetName, "Job active (" + st.getActive() + " pod(s))");
+      }
+      return new DataPipelineReconciler.ObservedChild("Pending", uid, targetName, "Job pending");
+    }
+    GenericKubernetesResource fd =
+        client
+            .genericKubernetesResources(FLINK_DEPLOYMENT_CONTEXT)
+            .inNamespace(ns)
+            .withName(targetName)
+            .get();
+    if (fd == null) {
+      return new DataPipelineReconciler.ObservedChild(
+          "Pending", null, null, "FlinkDeployment not yet visible");
+    }
+    String uid = fd.getMetadata() == null ? null : fd.getMetadata().getUid();
+    Object rawStatus = fd.getAdditionalProperties().get("status");
+    if (rawStatus instanceof Map<?, ?> statusMap) {
+      Object jobStatusObj = statusMap.get("jobStatus");
+      if (jobStatusObj instanceof Map<?, ?> js) {
+        String state = Objects.toString(js.get("state"), "");
+        String jobId = Objects.toString(js.get("jobId"), null);
+        return switch (state.toUpperCase()) {
+          case "RUNNING" ->
+              new DataPipelineReconciler.ObservedChild("Running", uid, jobId, "Flink job RUNNING");
+          case "FINISHED" ->
+              new DataPipelineReconciler.ObservedChild(
+                  "Succeeded", uid, jobId, "Flink job FINISHED");
+          case "FAILED", "FAILING" ->
+              new DataPipelineReconciler.ObservedChild("Failed", uid, jobId, "Flink job " + state);
+          case "CANCELED", "CANCELLING" ->
+              new DataPipelineReconciler.ObservedChild(
+                  "Cancelled", uid, jobId, "Flink job " + state);
+          default ->
+              new DataPipelineReconciler.ObservedChild(
+                  "Pending", uid, jobId, "Flink job state: " + state);
+        };
+      }
+    }
+    return new DataPipelineReconciler.ObservedChild(
+        "Pending", uid, null, "FlinkDeployment awaiting status");
+  }
+
+  @Override
+  public void delete(String namespace, String targetKind, String targetName) {
+    String ns = (namespace == null || namespace.isBlank()) ? "default" : namespace;
+    if ("Job".equals(targetKind)) {
+      client.batch().v1().jobs().inNamespace(ns).withName(targetName).delete();
+    } else if ("FlinkDeployment".equals(targetKind)) {
+      client
+          .genericKubernetesResources(FLINK_DEPLOYMENT_CONTEXT)
+          .inNamespace(ns)
+          .withName(targetName)
+          .delete();
+    }
+    client.configMaps().inNamespace(ns).withName(targetName + "-plan").delete();
+  }
+
+  private void applyPlanConfigMap(
+      String namespace, String configMapName, Map<String, Object> manifest) {
+    Map<String, String> labels = extractLabels(manifest);
+    List<OwnerReference> owners = extractOwnerRefs(manifest);
+    ConfigMap cm =
+        new ConfigMapBuilder()
+            .withNewMetadata()
+            .withName(configMapName)
+            .withNamespace(namespace)
+            .withLabels(labels)
+            .withOwnerReferences(owners)
+            .endMetadata()
+            .withImmutable(false)
+            .addToData("pipeline.yaml", Objects.toString(manifest.get("pipelineYaml"), ""))
+            .addToData(
+                "resolved-schemas.json",
+                Objects.toString(manifest.get("resolvedSchemasJson"), "{}"))
+            .build();
+    client.configMaps().inNamespace(namespace).resource(cm).forceConflicts().serverSideApply();
+  }
+
+  private void applyBatchJob(
+      String namespace, String name, String configMapName, Map<String, Object> manifest) {
     String image = resolveImage(manifest);
     Map<String, String> labels = extractLabels(manifest);
+    List<OwnerReference> owners = extractOwnerRefs(manifest);
     Job job =
         new JobBuilder()
             .withNewMetadata()
             .withName(name)
             .withNamespace(namespace)
             .withLabels(labels)
+            .withOwnerReferences(owners)
             .endMetadata()
             .withNewSpec()
             .withBackoffLimit(1)
@@ -91,6 +231,17 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                     .withType("RuntimeDefault")
                     .endSeccompProfile()
                     .build())
+            .withVolumes(
+                new VolumeBuilder()
+                    .withName("plan")
+                    .withNewConfigMap()
+                    .withName(configMapName)
+                    .endConfigMap()
+                    .build(),
+                new VolumeBuilder()
+                    .withName("tmp")
+                    .withEmptyDir(new EmptyDirVolumeSource())
+                    .build())
             .withContainers(
                 new ContainerBuilder()
                     .withName("fdp-runner")
@@ -103,7 +254,38 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                             .withDrop("ALL")
                             .endCapabilities()
                             .build())
+                    .withVolumeMounts(
+                        new VolumeMountBuilder()
+                            .withName("plan")
+                            .withMountPath("/etc/fdp/plan")
+                            .withReadOnly(true)
+                            .build(),
+                        new VolumeMountBuilder().withName("tmp").withMountPath("/tmp").build())
                     .withEnv(
+                        new EnvVarBuilder()
+                            .withName("FDP_RUN_ID")
+                            .withValue(Objects.toString(manifest.get("runId"), ""))
+                            .build(),
+                        new EnvVarBuilder()
+                            .withName("FDP_EXPECTED_DIGEST")
+                            .withValue(Objects.toString(manifest.get("expectedDigest"), ""))
+                            .build(),
+                        new EnvVarBuilder()
+                            .withName("FDP_EXECUTION_MODE")
+                            .withValue(Objects.toString(manifest.get("executionMode"), "BOUNDED"))
+                            .build(),
+                        new EnvVarBuilder()
+                            .withName("FDP_DELIVERY")
+                            .withValue(Objects.toString(manifest.get("delivery"), "AT_LEAST_ONCE"))
+                            .build(),
+                        new EnvVarBuilder()
+                            .withName("FDP_PIPELINE_YAML_PATH")
+                            .withValue("/etc/fdp/plan/pipeline.yaml")
+                            .build(),
+                        new EnvVarBuilder()
+                            .withName("FDP_RESOLVED_SCHEMAS_PATH")
+                            .withValue("/etc/fdp/plan/resolved-schemas.json")
+                            .build(),
                         new EnvVarBuilder()
                             .withName("FDP_PULSAR_SERVICE_URL")
                             .withValue(pulsarServiceUrl)
@@ -121,27 +303,85 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
             .endTemplate()
             .endSpec()
             .build();
-    client.batch().v1().jobs().inNamespace(namespace).resource(job).forceConflicts().serverSideApply();
+    client
+        .batch()
+        .v1()
+        .jobs()
+        .inNamespace(namespace)
+        .resource(job)
+        .forceConflicts()
+        .serverSideApply();
   }
 
-  private void applyFlinkDeployment(String namespace, String name, Map<String, Object> manifest) {
+  private void applyFlinkDeployment(
+      String namespace, String name, String configMapName, Map<String, Object> manifest) {
     String image = resolveImage(manifest);
+    String jarUri = Objects.toString(manifest.get("jarUri"), "");
+    if (jarUri.isBlank()) {
+      jarUri = defaultJarUri;
+    }
+    String entryClass =
+        Objects.toString(
+            manifest.get("entryClass"),
+            "com.forwardmeasure.dataprocessing.runtime.flink.FdpRunnerMain");
     Map<String, String> labels = extractLabels(manifest);
-    int parallelism =
-        manifest.get("parallelism") instanceof Number n ? n.intValue() : 1;
+    List<OwnerReference> owners = extractOwnerRefs(manifest);
+    int parallelism = manifest.get("parallelism") instanceof Number n ? n.intValue() : 1;
+    String jmMem = Objects.toString(manifest.get("jobManagerMemory"), "1024m");
+    String tmMem = Objects.toString(manifest.get("taskManagerMemory"), "2048m");
+    String upgradeMode = Objects.toString(manifest.get("upgradeMode"), "last-state");
+    String checkpointDir = Objects.toString(manifest.get("checkpointDir"), "");
+
+    Map<String, String> flinkConf = new LinkedHashMap<>();
+    flinkConf.put("taskmanager.numberOfTaskSlots", String.valueOf(Math.max(1, parallelism)));
+    flinkConf.put("fdp.pulsar.serviceUrl", pulsarServiceUrl);
+    if (!checkpointDir.isBlank()) {
+      flinkConf.put("state.checkpoints.dir", checkpointDir);
+      flinkConf.put("execution.checkpointing.externalized-checkpoint-retention", "RETAIN_ON_CANCELLATION");
+    }
 
     Map<String, Object> spec = new LinkedHashMap<>();
     spec.put("image", image);
     spec.put("flinkVersion", flinkVersion);
     spec.put("serviceAccount", runnerServiceAccount);
+    spec.put("flinkConfiguration", flinkConf);
+    spec.put("jobManager", Map.of("resource", Map.of("memory", jmMem, "cpu", 1)));
+    spec.put("taskManager", Map.of("resource", Map.of("memory", tmMem, "cpu", 1)));
     spec.put(
-        "flinkConfiguration",
+        "job",
         Map.of(
-            "taskmanager.numberOfTaskSlots", String.valueOf(Math.max(1, parallelism)),
-            "fdp.pulsar.serviceUrl", pulsarServiceUrl));
-    spec.put("jobManager", Map.of("resource", Map.of("memory", "1024m", "cpu", 1)));
-    spec.put("taskManager", Map.of("resource", Map.of("memory", "2048m", "cpu", 1)));
-    spec.put("job", Map.of("parallelism", parallelism, "state", "running"));
+            "jarURI", jarUri,
+            "entryClass", entryClass,
+            "parallelism", parallelism,
+            "upgradeMode", upgradeMode,
+            "state", "running",
+            "args",
+                List.of(
+                    "--run-id", Objects.toString(manifest.get("runId"), ""),
+                    "--expected-digest", Objects.toString(manifest.get("expectedDigest"), ""),
+                    "--pipeline-yaml", "/etc/fdp/plan/pipeline.yaml",
+                    "--resolved-schemas", "/etc/fdp/plan/resolved-schemas.json")));
+    spec.put(
+        "podTemplate",
+        Map.of(
+            "spec",
+            Map.of(
+                "securityContext",
+                Map.of("runAsNonRoot", true, "seccompProfile", Map.of("type", "RuntimeDefault")),
+                "volumes",
+                List.of(
+                    Map.of("name", "plan", "configMap", Map.of("name", configMapName)),
+                    Map.of("name", "tmp", "emptyDir", Map.of())),
+                "containers",
+                List.of(
+                    Map.of(
+                        "name",
+                        "flink-main-container",
+                        "volumeMounts",
+                        List.of(
+                            Map.of(
+                                "name", "plan", "mountPath", "/etc/fdp/plan", "readOnly", true),
+                            Map.of("name", "tmp", "mountPath", "/tmp")))))));
 
     GenericKubernetesResource resource =
         new GenericKubernetesResourceBuilder()
@@ -151,6 +391,7 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
             .withName(name)
             .withNamespace(namespace)
             .withLabels(labels)
+            .withOwnerReferences(owners)
             .endMetadata()
             .withAdditionalProperties(Map.of("spec", spec))
             .build();
@@ -182,5 +423,24 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
       return out;
     }
     return Map.of("app.kubernetes.io/managed-by", "fdp-operator");
+  }
+
+  private static List<OwnerReference> extractOwnerRefs(Map<String, Object> manifest) {
+    Object meta = manifest.get("metadata");
+    if (meta instanceof Map<?, ?> m
+        && m.get("ownerName") instanceof String ownerName
+        && m.get("ownerUid") instanceof String ownerUid
+        && !ownerUid.isBlank()) {
+      return List.of(
+          new OwnerReferenceBuilder()
+              .withApiVersion(FdpPlanner.API_VERSION)
+              .withKind("DataPipeline")
+              .withName(ownerName)
+              .withUid(ownerUid)
+              .withController(true)
+              .withBlockOwnerDeletion(true)
+              .build());
+    }
+    return List.of();
   }
 }

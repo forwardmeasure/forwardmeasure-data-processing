@@ -166,7 +166,7 @@ components:
       enum: [AT_LEAST_ONCE, EXACTLY_ONCE]
     RunState:
       type: string
-      enum: [ACCEPTED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+      enum: [ACCEPTED, RUNNING, SUCCEEDED, FAILED, CANCEL_REQUESTED, CANCELLED]
     ErrorPolicy:
       type: object
       additionalProperties: false

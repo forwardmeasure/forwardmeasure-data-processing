@@ -37,4 +37,33 @@
             );
         ]]></sql>
     </changeSet>
+
+    <changeSet id="fdp-002-durable-execution-fields" author="forwardmeasure" dbms="postgresql">
+        <comment>Persist immutable executable plan snapshot, request fingerprint, dispatch state, and child tracking.</comment>
+        <sql splitStatements="true"><![CDATA[
+            ALTER TABLE pipeline_run
+              ADD COLUMN request_fingerprint VARCHAR(64),
+              ADD COLUMN pipeline_yaml TEXT,
+              ADD COLUMN resolved_schemas_json TEXT,
+              ADD COLUMN delivery VARCHAR(32),
+              ADD COLUMN parallelism INT,
+              ADD COLUMN error_output VARCHAR(128),
+              ADD COLUMN max_error_ratio DOUBLE PRECISION,
+              ADD COLUMN include_offending_value BOOLEAN,
+              ADD COLUMN dispatch_state VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+              ADD COLUMN child_kind VARCHAR(64),
+              ADD COLUMN child_name VARCHAR(256),
+              ADD COLUMN child_uid VARCHAR(128),
+              ADD COLUMN external_job_id VARCHAR(128);
+
+            ALTER TABLE pipeline_run DROP CONSTRAINT chk_pipeline_run_state;
+            ALTER TABLE pipeline_run
+              ADD CONSTRAINT chk_pipeline_run_state
+                CHECK (state IN ('ACCEPTED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCEL_REQUESTED', 'CANCELLED'));
+            ALTER TABLE pipeline_run
+              ADD CONSTRAINT chk_pipeline_run_dispatch_state
+                CHECK (dispatch_state IN ('PENDING', 'DISPATCHED', 'CANCEL_REQUESTED', 'STOPPED'));
+            CREATE INDEX idx_pipeline_run_dispatch_state ON pipeline_run (dispatch_state, created_at);
+        ]]></sql>
+    </changeSet>
 </databaseChangeLog>

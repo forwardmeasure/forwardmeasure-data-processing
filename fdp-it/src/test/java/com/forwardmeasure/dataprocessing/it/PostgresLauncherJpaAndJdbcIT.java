@@ -160,11 +160,26 @@ class PostgresLauncherJpaAndJdbcIT {
             };
         PipelineLaunchService service = new PipelineLaunchService(new FdpPlanner(), repo, authz);
 
+        // Mismatched tenant_id in body rejected before admission
+        PipelineSpec wrongBodyTenant =
+            new PipelineSpec(
+                FdpPlanner.API_VERSION,
+                "customers",
+                "other-tenant",
+                ExecutionMode.BOUNDED,
+                DeliverySemantics.EXACTLY_ONCE,
+                new ErrorPolicy("dlq", 0.01, true),
+                2,
+                SIMPLE_YAML);
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> service.admit(tenantA, new LaunchRequest("corr-wrong-tenant", wrongBodyTenant)));
+
         PipelineSpec specV1 =
             new PipelineSpec(
                 FdpPlanner.API_VERSION,
                 "customers",
-                "tenant-a",
+                idA.value().toString(),
                 ExecutionMode.BOUNDED,
                 DeliverySemantics.EXACTLY_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
@@ -183,19 +198,27 @@ class PostgresLauncherJpaAndJdbcIT {
         assertFalse(first.replayed());
         assertEquals(RunState.ACCEPTED, first.state());
 
-        // Idempotent replay with same digest
+        // Durable executable snapshot persisted
+        var persisted =
+            repo.findByTenantAndUuid(
+                    idA.value().toString(), java.util.UUID.fromString(first.runId()))
+                .orElseThrow();
+        assertTrue(persisted.getPipelineYaml().contains("Seed"));
+        assertEquals(64, persisted.getRequestFingerprint().length());
+
+        // Idempotent replay with same request fingerprint
         em.getTransaction().begin();
         RunAccepted replay = service.admit(tenantA, new LaunchRequest("corr-1", specV1));
         em.getTransaction().commit();
         assertTrue(replay.replayed());
         assertEquals(first.runId(), replay.runId());
 
-        // Different digest under same correlation ID -> 409 Conflict exception
+        // Different request fingerprint under same correlation ID -> 409 Conflict exception
         PipelineSpec specV2 =
             new PipelineSpec(
                 FdpPlanner.API_VERSION,
                 "customers",
-                "tenant-a",
+                idA.value().toString(),
                 ExecutionMode.BOUNDED,
                 DeliverySemantics.EXACTLY_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
@@ -215,13 +238,27 @@ class PostgresLauncherJpaAndJdbcIT {
         assertTrue(rightTenant.isPresent());
         assertEquals("customers", rightTenant.get().pipelineName());
 
-        // Cancel transitions state durably
+        // Cancel before dispatch transitions directly to CANCELLED
         assertTrue(service.cancel(tenantA, first.runId()));
         em.getTransaction().commit();
 
         em.clear();
         Optional<RunStatus> afterCancel = service.status(tenantA, first.runId());
         assertEquals(RunState.CANCELLED, afterCancel.orElseThrow().state());
+
+        // Cancel after dispatch transitions to CANCEL_REQUESTED (never lies about stopped worker)
+        em.getTransaction().begin();
+        RunAccepted second = service.admit(tenantA, new LaunchRequest("corr-2", specV1));
+        var secondEntity =
+            repo.findByTenantAndUuid(
+                    idA.value().toString(), java.util.UUID.fromString(second.runId()))
+                .orElseThrow();
+        secondEntity.recordDispatched("Job", "fdp-job-2", "uid-2", "job-2");
+        assertTrue(service.cancel(tenantA, second.runId()));
+        em.getTransaction().commit();
+        em.clear();
+        assertEquals(
+            RunState.CANCEL_REQUESTED, service.status(tenantA, second.runId()).orElseThrow().state());
       } finally {
         em.close();
       }

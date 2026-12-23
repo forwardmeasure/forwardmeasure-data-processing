@@ -1,5 +1,6 @@
 package com.forwardmeasure.dataprocessing.launcher.jpa.entity;
 
+import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.jpa.core.entity.AuditedEntity;
@@ -15,8 +16,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 /**
- * Durable pipeline run admission record obeying ForwardMeasure persistence standards (§18): extends
- * {@link AuditedEntity} with sequence-generated ID and immutable admission digest.
+ * Durable pipeline run admission and dispatch record obeying ForwardMeasure persistence standards
+ * (§18): extends {@link AuditedEntity} with sequence-generated ID, immutable request fingerprint,
+ * executable YAML snapshot, pinned resolved schemas JSON, dispatch state machine, and observed
+ * child workload metadata.
  */
 @Entity
 @Table(
@@ -28,6 +31,13 @@ import jakarta.persistence.UniqueConstraint;
     })
 public class PipelineRunEntity extends AuditedEntity<Long> {
   private static final long serialVersionUID = 1L;
+
+  public enum DispatchState {
+    PENDING,
+    DISPATCHED,
+    CANCEL_REQUESTED,
+    STOPPED
+  }
 
   @Id
   @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "pipeline_run_ids")
@@ -53,9 +63,50 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
   @Column(name = "spec_digest", nullable = false, updatable = false, length = 64)
   private String specDigest;
 
+  @Column(name = "request_fingerprint", updatable = false, length = 64)
+  private String requestFingerprint;
+
+  @Column(name = "pipeline_yaml", updatable = false, columnDefinition = "text")
+  private String pipelineYaml;
+
+  @Column(name = "resolved_schemas_json", updatable = false, columnDefinition = "text")
+  private String resolvedSchemasJson;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "delivery", updatable = false, length = 32)
+  private DeliverySemantics delivery;
+
+  @Column(name = "parallelism", updatable = false)
+  private Integer parallelism;
+
+  @Column(name = "error_output", updatable = false, length = 128)
+  private String errorOutput;
+
+  @Column(name = "max_error_ratio", updatable = false)
+  private Double maxErrorRatio;
+
+  @Column(name = "include_offending_value", updatable = false)
+  private Boolean includeOffendingValue;
+
   @Enumerated(EnumType.STRING)
   @Column(name = "state", nullable = false, length = 32)
   private RunState state;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "dispatch_state", nullable = false, length = 32)
+  private DispatchState dispatchState = DispatchState.PENDING;
+
+  @Column(name = "child_kind", length = 64)
+  private String childKind;
+
+  @Column(name = "child_name", length = 256)
+  private String childName;
+
+  @Column(name = "child_uid", length = 128)
+  private String childUid;
+
+  @Column(name = "external_job_id", length = 128)
+  private String externalJobId;
 
   @Column(name = "message", columnDefinition = "text")
   private String message;
@@ -70,20 +121,120 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
       String specDigest,
       RunState state,
       String message) {
+    return create(
+        tenantId,
+        correlationId,
+        pipelineName,
+        executionMode,
+        specDigest,
+        specDigest,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        state,
+        message);
+  }
+
+  public static PipelineRunEntity create(
+      String tenantId,
+      String correlationId,
+      String pipelineName,
+      ExecutionMode executionMode,
+      String specDigest,
+      String requestFingerprint,
+      String pipelineYaml,
+      String resolvedSchemasJson,
+      DeliverySemantics delivery,
+      Integer parallelism,
+      String errorOutput,
+      Double maxErrorRatio,
+      Boolean includeOffendingValue,
+      RunState state,
+      String message) {
     PipelineRunEntity entity = new PipelineRunEntity();
     entity.tenantId = tenantId;
     entity.correlationId = correlationId;
     entity.pipelineName = pipelineName;
     entity.executionMode = executionMode;
     entity.specDigest = specDigest;
+    entity.requestFingerprint = requestFingerprint;
+    entity.pipelineYaml = pipelineYaml;
+    entity.resolvedSchemasJson = resolvedSchemasJson;
+    entity.delivery = delivery;
+    entity.parallelism = parallelism;
+    entity.errorOutput = errorOutput;
+    entity.maxErrorRatio = maxErrorRatio;
+    entity.includeOffendingValue = includeOffendingValue;
     entity.state = state;
+    entity.dispatchState = DispatchState.PENDING;
     entity.message = message;
     return entity;
   }
 
-  public void transitionTo(RunState next, String message) {
+  public boolean isTerminal() {
+    return state == RunState.SUCCEEDED
+        || state == RunState.FAILED
+        || state == RunState.CANCELLED;
+  }
+
+  /** Transitions state while strictly preserving terminal outcomes. */
+  public boolean transitionTo(RunState next, String message) {
+    if (isTerminal()) {
+      return false;
+    }
     this.state = next;
     this.message = message;
+    if (isTerminal()) {
+      this.dispatchState = DispatchState.STOPPED;
+    }
+    return true;
+  }
+
+  /**
+   * Honest cancellation state machine: never overwrites terminal runs; immediately cancels only
+   * runs that were never dispatched, otherwise marks {@code CANCEL_REQUESTED} until the controller
+   * confirms the workload has stopped.
+   */
+  public boolean requestCancel(String reason) {
+    if (isTerminal()) {
+      return false;
+    }
+    if (dispatchState == DispatchState.PENDING && state == RunState.ACCEPTED) {
+      this.state = RunState.CANCELLED;
+      this.dispatchState = DispatchState.STOPPED;
+      this.message = reason == null ? "Cancelled before dispatch" : reason;
+      return true;
+    }
+    this.state = RunState.CANCEL_REQUESTED;
+    this.dispatchState = DispatchState.CANCEL_REQUESTED;
+    this.message = reason == null ? "Cancellation requested; awaiting worker termination" : reason;
+    return true;
+  }
+
+  public void recordDispatched(String childKind, String childName, String childUid, String jobId) {
+    if (isTerminal()) {
+      return;
+    }
+    this.childKind = childKind;
+    this.childName = childName;
+    this.childUid = childUid;
+    this.externalJobId = jobId;
+    if (this.dispatchState == DispatchState.PENDING) {
+      this.dispatchState = DispatchState.DISPATCHED;
+    }
+  }
+
+  public void confirmStopped(String reason) {
+    if (isTerminal()) {
+      return;
+    }
+    this.state = RunState.CANCELLED;
+    this.dispatchState = DispatchState.STOPPED;
+    this.message = reason == null ? "Workload termination confirmed" : reason;
   }
 
   @Override
@@ -116,8 +267,60 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
     return specDigest;
   }
 
+  public String getRequestFingerprint() {
+    return requestFingerprint;
+  }
+
+  public String getPipelineYaml() {
+    return pipelineYaml;
+  }
+
+  public String getResolvedSchemasJson() {
+    return resolvedSchemasJson;
+  }
+
+  public DeliverySemantics getDelivery() {
+    return delivery;
+  }
+
+  public Integer getParallelism() {
+    return parallelism;
+  }
+
+  public String getErrorOutput() {
+    return errorOutput;
+  }
+
+  public Double getMaxErrorRatio() {
+    return maxErrorRatio;
+  }
+
+  public Boolean getIncludeOffendingValue() {
+    return includeOffendingValue;
+  }
+
   public RunState getState() {
     return state;
+  }
+
+  public DispatchState getDispatchState() {
+    return dispatchState;
+  }
+
+  public String getChildKind() {
+    return childKind;
+  }
+
+  public String getChildName() {
+    return childName;
+  }
+
+  public String getChildUid() {
+    return childUid;
+  }
+
+  public String getExternalJobId() {
+    return externalJobId;
   }
 
   public String getMessage() {
