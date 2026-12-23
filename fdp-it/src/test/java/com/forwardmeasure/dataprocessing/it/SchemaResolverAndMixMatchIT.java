@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -272,7 +271,7 @@ class SchemaResolverAndMixMatchIT {
 
     runOnFlink(xmlToTsvYaml, "xml-to-tsv", tempDir, null);
     JsonNode tsvJson =
-        new ObjectMapper()
+        com.forwardmeasure.platform.api.JsonTrees.mapper()
             .readTree(Files.readString(tsvOut.resolve("parties.tsv"), StandardCharsets.UTF_8));
     assertEquals("p-9\tFR", tsvJson.path("row").asText());
 

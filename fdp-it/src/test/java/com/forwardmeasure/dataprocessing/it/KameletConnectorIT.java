@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -200,7 +199,8 @@ class KameletConnectorIT {
           PipelineResult.State.DONE,
           FdpFlinkRuntime.run(plan, bindings, "[local]", 5_000L).waitUntilFinish());
       assertEquals("POST", receivedMethod.get());
-      JsonNode json = new ObjectMapper().readTree(receivedBody.get());
+      JsonNode json =
+          com.forwardmeasure.platform.api.JsonTrees.mapper().readTree(receivedBody.get());
       assertEquals("ord-99", json.path("order_id").asText());
       assertEquals("FR", json.path("region").asText());
     } finally {

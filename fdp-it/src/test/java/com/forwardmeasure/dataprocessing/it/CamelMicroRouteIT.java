@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -82,7 +81,9 @@ class CamelMicroRouteIT {
 
     Path written = outDir.resolve("order.json");
     assertTrue(Files.exists(written));
-    JsonNode json = new ObjectMapper().readTree(Files.readString(written, StandardCharsets.UTF_8));
+    JsonNode json =
+        com.forwardmeasure.platform.api.JsonTrees.mapper()
+            .readTree(Files.readString(written, StandardCharsets.UTF_8));
     assertEquals("ord-42", json.path("order_id").asText());
     assertEquals("GB", json.path("region").asText());
   }

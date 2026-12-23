@@ -63,7 +63,7 @@ import org.testcontainers.utility.DockerImageName;
 class FdsWorldCheckParityIT {
 
   private static final Charset ISO_8859_1 = Charset.forName("ISO-8859-1");
-  private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static final ObjectMapper MAPPER = com.forwardmeasure.platform.api.JsonTrees.mapper();
   private static final String INDEX = "worldcheck-screening-records";
 
   /** Byte-for-byte copy of FDS's {@code WorldCheckFixtures.SAMPLE_TSV}. */

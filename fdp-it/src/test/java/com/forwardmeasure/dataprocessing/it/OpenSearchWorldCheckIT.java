@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -154,7 +153,8 @@ class OpenSearchWorldCheckIT {
             HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_count")).GET().build(),
             HttpResponse.BodyHandlers.ofString());
     assertEquals(200, countResp.statusCode());
-    JsonNode countJson = new ObjectMapper().readTree(countResp.body());
+    JsonNode countJson =
+        com.forwardmeasure.platform.api.JsonTrees.mapper().readTree(countResp.body());
     assertEquals(4, countJson.path("count").asInt());
 
     HttpResponse<String> docResp =
@@ -162,7 +162,8 @@ class OpenSearchWorldCheckIT {
             HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_doc/wc-1")).GET().build(),
             HttpResponse.BodyHandlers.ofString());
     assertEquals(200, docResp.statusCode());
-    JsonNode src = new ObjectMapper().readTree(docResp.body()).path("_source");
+    JsonNode src =
+        com.forwardmeasure.platform.api.JsonTrees.mapper().readTree(docResp.body()).path("_source");
     assertEquals("José", src.path("FIRST NAME").asText());
     assertEquals("INDIVIDUAL", src.path("CATEGORY").asText());
     assertTrue(src.has("LAST NAME"));
@@ -246,7 +247,12 @@ class OpenSearchWorldCheckIT {
         http.send(
             HttpRequest.newBuilder(URI.create(baseUrl + "/" + index + "/_count")).GET().build(),
             HttpResponse.BodyHandlers.ofString());
-    assertEquals(1, new ObjectMapper().readTree(countResp.body()).path("count").asInt());
+    assertEquals(
+        1,
+        com.forwardmeasure.platform.api.JsonTrees.mapper()
+            .readTree(countResp.body())
+            .path("count")
+            .asInt());
 
     String dlqJoined;
     try (var files = Files.list(tempDir)) {

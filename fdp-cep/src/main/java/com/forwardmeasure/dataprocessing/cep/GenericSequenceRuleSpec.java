@@ -1,6 +1,5 @@
 package com.forwardmeasure.dataprocessing.cep;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.SpecDigest;
 import java.io.Serializable;
 import java.time.Duration;

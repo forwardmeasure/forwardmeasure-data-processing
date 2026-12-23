@@ -43,7 +43,8 @@ import net.thisptr.jackson.jq.Versions;
 public record PayloadTransformStep(String type, String program, String delimiter)
     implements Serializable {
 
-  private static final ObjectMapper SHARED_MAPPER = com.forwardmeasure.platform.api.JsonTrees.mapper();
+  private static final ObjectMapper SHARED_MAPPER =
+      com.forwardmeasure.platform.api.JsonTrees.mapper();
   private static final Scope JQ_ROOT_SCOPE = initJqScope();
   private static final ConcurrentMap<String, JsonQuery> JQ_CACHE = new ConcurrentHashMap<>();
   private static final ConcurrentMap<String, Templates> XSLT_CACHE = new ConcurrentHashMap<>();
