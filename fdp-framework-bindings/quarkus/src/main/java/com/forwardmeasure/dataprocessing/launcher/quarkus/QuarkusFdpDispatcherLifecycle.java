@@ -10,6 +10,7 @@ import io.quarkus.runtime.StartupEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import java.time.Duration;
+import java.util.Optional;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
@@ -22,7 +23,7 @@ public class QuarkusFdpDispatcherLifecycle {
 
   private final QuarkusFdpDispatchStep step;
   private final boolean enabled;
-  private final String namespace;
+  private final Optional<String> namespace;
   private final String runnerImage;
   private final String jarUri;
   private final Duration pollInterval;
@@ -34,7 +35,7 @@ public class QuarkusFdpDispatcherLifecycle {
   public QuarkusFdpDispatcherLifecycle(
       QuarkusFdpDispatchStep step,
       @ConfigProperty(name = "fdp.dispatch.enabled", defaultValue = "false") boolean enabled,
-      @ConfigProperty(name = "fdp.dispatch.namespace", defaultValue = "") String namespace,
+      @ConfigProperty(name = "fdp.dispatch.namespace") Optional<String> namespace,
       @ConfigProperty(
               name = "fdp.dispatch.runner-image",
               defaultValue = "docker.io/forwardmeasure/fdp-flink-runner:0.1.0-SNAPSHOT")
@@ -59,9 +60,16 @@ public class QuarkusFdpDispatcherLifecycle {
     if (!enabled) {
       return;
     }
+    String targetNamespace =
+        namespace
+            .filter(value -> !value.isBlank())
+            .orElseThrow(
+                () ->
+                    new IllegalStateException(
+                        "fdp.dispatch.namespace is required when fdp.dispatch.enabled=true"));
     client = new KubernetesClientBuilder().build();
     Fabric8ClusterDispatchPort port =
-        new Fabric8ClusterDispatchPort(client, namespace, runnerImage, jarUri);
+        new Fabric8ClusterDispatchPort(client, targetNamespace, runnerImage, jarUri);
     PipelineRunDispatcher transactionalRunner =
         new PipelineRunDispatcher() {
           @Override

@@ -67,7 +67,7 @@ launcher:
   dispatch:
     enabled: {{ dig "dispatch" "enabled" false .Values }}
     namespace: {{ .Values.namespace | quote }}
-    runnerImage: {{ printf "%s:%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.tag | quote }}
+    runnerImage: {{ ternary (printf "%s@%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.digest) (printf "%s:%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.tag) (ne (default "" .Values.imageVersions.flink.digest) "") | quote }}
     pollInterval: {{ dig "dispatch" "pollInterval" "PT2S" .Values | quote }}
     batchSize: {{ dig "dispatch" "batchSize" 20 .Values }}
   {{- if $useCloudSqlProxy }}
