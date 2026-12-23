@@ -1,0 +1,53 @@
+helmDefaults:
+  forceConflicts: true
+  wait: true
+  waitForJobs: true
+  timeout: 600
+  atomic: true
+  createNamespace: true
+
+repositories:
+  - name: forwardmeasure
+    url: https://forwardmeasure.github.io/helm-charts
+
+environments:
+  # Cloud-neutral base layer (in-cluster PostgreSQL, zero cloud sidecars).
+  base:
+    values:
+      - environments/base.yaml
+  # Local / Testcontainers K3s cluster (in-cluster PostgreSQL + platform shared layer).
+  k3s:
+    values:
+      - environments/base.yaml
+      - environments/k3s.yaml.gotmpl
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/k3s.yaml.gotmpl
+  # GCP cluster (optional Cloud SQL Auth Proxy injected purely by environments/gcp.yaml.gotmpl).
+  gcp-openworkflow-prod:
+    values:
+      - environments/base.yaml
+      - environments/gcp.yaml.gotmpl
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml
+      - ../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/gcp-openworkflow-prod.yaml.gotmpl
+  # Azure AKS example (direct Azure Database for PostgreSQL Flexible Server over TLS + Workload Identity).
+  azure-example:
+    values:
+      - environments/base.yaml
+      - environments/azure.yaml.gotmpl
+
+{{- $envLayers := dict
+  "base" (list "environments/base.yaml")
+  "k3s" (list "environments/base.yaml" "environments/k3s.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/k3s.yaml.gotmpl")
+  "gcp-openworkflow-prod" (list "environments/base.yaml" "environments/gcp.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/gcp-openworkflow-prod.yaml.gotmpl")
+  "azure-example" (list "environments/base.yaml" "environments/azure.yaml.gotmpl")
+}}
+{{- $envFiles := index $envLayers .Environment.Name | default (list) }}
+
+helmfiles:
+  - path: helmfiles/fdp.yaml.gotmpl
+    inherits: [repositories]
+    values: {{ toYaml $envFiles | nindent 6 }}

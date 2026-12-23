@@ -1,0 +1,20 @@
+# GCP overlay: optional Cloud SQL Auth Proxy injected purely as a generic sidecar/initContainer.
+# Keep cloudSqlProxy.enabled=false when using a deployed PostgreSQL / AlloyDB private endpoint.
+cloudSqlProxy:
+  enabled: true
+  port: 5432
+  instanceSecret: fdp-database-credentials
+  instanceKey: db-cloud-sql-instance
+
+database:
+  jdbcUrl: jdbc:postgresql://127.0.0.1:5432/fdp
+  existingSecret: fdp-database-credentials
+
+authzen:
+  issuer: {{ dig "platform" "endpoints" "keycloak" "issuer" "" .Values | quote }}
+
+# GKE Workload Identity annotations (leave empty for non-GCP or local clusters).
+gcpServiceAccounts:
+  operator: {{ dig "platform" "cloud" "gcp" "dataProcessing" "operatorServiceAccount" "" .Values | quote }}
+  launcher: {{ dig "platform" "cloud" "gcp" "dataProcessing" "launcherServiceAccount" "" .Values | quote }}
+  runner: {{ dig "platform" "cloud" "gcp" "dataProcessing" "runnerServiceAccount" "" .Values | quote }}

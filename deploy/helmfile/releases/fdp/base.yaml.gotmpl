@@ -1,0 +1,146 @@
+{{- $framework := dig "platform" "framework" .Values.framework .Values -}}
+{{- $launcherRepo := index .Values.imageVersions.launcher.repositories $framework -}}
+{{- $launcherDigest := index .Values.imageVersions.launcher.digests $framework -}}
+{{- $useCloudSqlProxy := dig "cloudSqlProxy" "enabled" false .Values -}}
+{{- $useAzureWi := dig "azureWorkloadIdentity" "enabled" false .Values -}}
+{{- $proxyPin := dig "imageVersions" "cloudSqlProxy" (dict "repository" "gcr.io/cloud-sql-connectors/cloud-sql-proxy" "tag" "2.15.2" "digest" "") .Values -}}
+{{- $proxyImage := ternary (printf "%s@%s" $proxyPin.repository $proxyPin.digest) (printf "%s:%s" $proxyPin.repository $proxyPin.tag) (ne (default "" $proxyPin.digest) "") -}}
+
+image:
+  repository: {{ .Values.imageVersions.operator.repository | quote }}
+  tag: {{ .Values.imageVersions.operator.tag | quote }}
+  digest: {{ .Values.imageVersions.operator.digest | quote }}
+  pullPolicy: {{ .Values.imagePullPolicy }}
+
+pulsar:
+  serviceUrl: {{ .Values.pulsar.serviceUrl | quote }}
+  adminUrl: {{ .Values.pulsar.adminUrl | quote }}
+
+kafka:
+  enabled: {{ .Values.kafka.enabled }}
+  bootstrapServers: {{ .Values.kafka.bootstrapServers | quote }}
+
+operator:
+  serviceAccount:
+    annotations:
+      {{- with dig "gcpServiceAccounts" "operator" "" .Values }}
+      iam.gke.io/gcp-service-account: {{ . | quote }}
+      {{- end }}
+      {{- if $useAzureWi }}
+      azure.workload.identity/client-id: {{ .Values.azureWorkloadIdentity.operatorClientId | quote }}
+      {{- end }}
+  {{- if $useAzureWi }}
+  podLabels:
+    azure.workload.identity/use: "true"
+  {{- end }}
+
+launcher:
+  image:
+    repository: {{ $launcherRepo | quote }}
+    tag: {{ .Values.imageVersions.launcher.tag | quote }}
+    digest: {{ $launcherDigest | quote }}
+    pullPolicy: {{ .Values.imagePullPolicy }}
+  serviceAccount:
+    annotations:
+      {{- with dig "gcpServiceAccounts" "launcher" "" .Values }}
+      iam.gke.io/gcp-service-account: {{ . | quote }}
+      {{- end }}
+      {{- if $useAzureWi }}
+      azure.workload.identity/client-id: {{ .Values.azureWorkloadIdentity.launcherClientId | quote }}
+      {{- end }}
+  {{- if $useAzureWi }}
+  podLabels:
+    azure.workload.identity/use: "true"
+  {{- end }}
+  authzen:
+    issuer: {{ .Values.authzen.issuer | quote }}
+    clientId: {{ .Values.authzen.clientId | quote }}
+    existingSecret: {{ .Values.authzen.existingSecret | quote }}
+    clientSecretKey: {{ .Values.authzen.clientSecretKey | quote }}
+  database:
+    jdbcUrl: {{ .Values.database.jdbcUrl | quote }}
+    existingSecret: {{ .Values.database.existingSecret | quote }}
+    usernameKey: {{ .Values.database.usernameKey | quote }}
+    passwordKey: {{ .Values.database.passwordKey | quote }}
+  {{- if $useCloudSqlProxy }}
+  extraSidecars:
+    - name: cloud-sql-proxy
+      image: {{ $proxyImage | quote }}
+      args:
+        - "--private-ip"
+        - "--port={{ .Values.cloudSqlProxy.port }}"
+        - "$(DB_CLOUD_SQL_INSTANCE)"
+      env:
+        - name: DB_CLOUD_SQL_INSTANCE
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.cloudSqlProxy.instanceSecret | quote }}
+              key: {{ .Values.cloudSqlProxy.instanceKey | quote }}
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+  {{- end }}
+
+migrations:
+  enabled: {{ .Values.migrations.enabled }}
+  image:
+    repository: {{ .Values.imageVersions.migrations.repository | quote }}
+    tag: {{ .Values.imageVersions.migrations.tag | quote }}
+    digest: {{ .Values.imageVersions.migrations.digest | quote }}
+    pullPolicy: {{ .Values.imagePullPolicy }}
+  {{- if $useAzureWi }}
+  podLabels:
+    azure.workload.identity/use: "true"
+  {{- end }}
+  {{- if $useCloudSqlProxy }}
+  # Native sidecar so the proxy terminates cleanly once Liquibase exits.
+  extraInitContainers:
+    - name: cloud-sql-proxy
+      image: {{ $proxyImage | quote }}
+      restartPolicy: Always
+      args:
+        - "--private-ip"
+        - "--port={{ .Values.cloudSqlProxy.port }}"
+        - "$(DB_CLOUD_SQL_INSTANCE)"
+      env:
+        - name: DB_CLOUD_SQL_INSTANCE
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.cloudSqlProxy.instanceSecret | quote }}
+              key: {{ .Values.cloudSqlProxy.instanceKey | quote }}
+      securityContext:
+        runAsNonRoot: true
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+  {{- end }}
+
+runners:
+  serviceAccount:
+    annotations:
+      {{- with dig "gcpServiceAccounts" "runner" "" .Values }}
+      iam.gke.io/gcp-service-account: {{ . | quote }}
+      {{- end }}
+      {{- if $useAzureWi }}
+      azure.workload.identity/client-id: {{ .Values.azureWorkloadIdentity.runnerClientId | quote }}
+      {{- end }}
+  flink:
+    enabled: {{ .Values.runners.flink.enabled }}
+    image: {{ printf "%s:%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.tag | quote }}
+    digest: {{ .Values.imageVersions.flink.digest | quote }}
+    version: {{ .Values.runners.flink.version | quote }}
+  spark:
+    enabled: {{ .Values.runners.spark.enabled }}
+    image: {{ printf "%s:%s" .Values.imageVersions.spark.repository .Values.imageVersions.spark.tag | quote }}
+    digest: {{ .Values.imageVersions.spark.digest | quote }}
+    master: {{ .Values.runners.spark.master | quote }}
+    s3:
+      enabled: {{ .Values.runners.spark.s3.enabled }}
+      endpoint: {{ .Values.runners.spark.s3.endpoint | quote }}
+      pathStyleAccess: {{ .Values.runners.spark.s3.pathStyleAccess }}
+      sslEnabled: {{ .Values.runners.spark.s3.sslEnabled }}
+      existingSecret: {{ .Values.runners.spark.s3.existingSecret | quote }}

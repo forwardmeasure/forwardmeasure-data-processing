@@ -1,0 +1,14 @@
+# Azure AKS overlay: direct TLS connection to Azure Database for PostgreSQL Flexible Server.
+# Zero database proxy sidecars; identity via Azure Workload Identity annotations & podLabels.
+database:
+  jdbcUrl: jdbc:postgresql://fdp-pg.postgres.database.azure.com:5432/fdp?sslmode=verify-full
+  existingSecret: fdp-database-credentials
+
+authzen:
+  issuer: https://auth.example.com/realms/forwardmeasure
+
+azureWorkloadIdentity:
+  enabled: true
+  operatorClientId: "00000000-0000-0000-0000-000000000001"
+  launcherClientId: "00000000-0000-0000-0000-000000000002"
+  runnerClientId: "00000000-0000-0000-0000-000000000003"

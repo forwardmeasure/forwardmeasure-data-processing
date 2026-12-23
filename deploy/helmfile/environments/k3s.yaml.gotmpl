@@ -1,0 +1,11 @@
+# K3s / local cluster overlay: connects directly to in-cluster PostgreSQL (zero cloud sidecars).
+database:
+  jdbcUrl: {{ printf "jdbc:postgresql://%s:%v/fdp" (dig "platform" "endpoints" "database" "host" "platform-postgresql.platform.svc.cluster.local" .Values) (dig "platform" "endpoints" "database" "port" 5432 .Values) | quote }}
+  existingSecret: fdp-database-credentials
+
+authzen:
+  issuer: {{ dig "platform" "endpoints" "keycloak" "issuer" "" .Values | quote }}
+
+runners:
+  spark:
+    enabled: false

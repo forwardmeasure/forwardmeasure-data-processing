@@ -1,0 +1,22 @@
+helmDefaults:
+  forceConflicts: true
+  wait: true
+  waitForJobs: true
+  timeout: 600
+  atomic: true
+
+releases:
+  - name: forwardmeasure-data-processing
+    namespace: {{ .Values.namespace }}
+    {{- if eq .Values.chartSource.mode "local" }}
+    chart: {{ .Values.chartSource.localPath }}
+    {{- else }}
+    chart: {{ .Values.chartSource.repositoryChart }}
+    version: {{ .Values.chartSource.version | quote }}
+    {{- end }}
+    labels:
+      stage: data-processing
+      component: fdp
+      framework: {{ dig "platform" "framework" .Values.framework .Values }}
+    values:
+      - ../releases/fdp/base.yaml.gotmpl
