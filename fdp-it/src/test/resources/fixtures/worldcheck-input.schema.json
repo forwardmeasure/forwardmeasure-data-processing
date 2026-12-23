@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WorldCheck Reference Population (18-column TSV row)",
+  "type": "object",
+  "required": ["UID", "CATEGORY"],
+  "properties": {
+    "UID": { "type": "string", "minLength": 1 },
+    "LAST NAME": { "type": "string" },
+    "FIRST NAME": { "type": "string" },
+    "CATEGORY": { "type": "string", "minLength": 1 },
+    "E/I": { "type": "string", "enum": ["", "E", "M", "F", "U", "I"] },
+    "DOB": { "type": "string" },
+    "CITIZENSHIP": { "type": "string" },
+    "COUNTRIES": { "type": "string" },
+    "ALIASES": { "type": "string" },
+    "SSN": { "type": "string" },
+    "POSITION": { "type": "string" },
+    "PEP ROLES": { "type": "string" },
+    "PEP STATUS": { "type": "string" },
+    "KEYWORDS": { "type": "string" },
+    "EXTERNAL SOURCES": { "type": "string" },
+    "FURTHER INFORMATION": { "type": "string" },
+    "SPECIAL INTEREST CATEGORIES": { "type": "string" },
+    "LOCATIONS": { "type": "string" }
+  }
+}
