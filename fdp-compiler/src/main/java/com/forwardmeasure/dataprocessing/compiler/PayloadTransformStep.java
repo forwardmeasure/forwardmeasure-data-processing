@@ -209,6 +209,39 @@ public record PayloadTransformStep(String type, String program, String delimiter
     }
   }
 
+  public record DelimitedHeader(List<Integer> keptIndices, List<String> keptNames, String splitRegex)
+      implements Serializable {}
+
+  public static DelimitedHeader parseDelimitedHeader(String headerLine, String delimiter) {
+    String splitRegex = Pattern.quote((delimiter == null || delimiter.isEmpty()) ? "," : delimiter);
+    String[] rawHeaders = headerLine.split(splitRegex, -1);
+    List<Integer> keptIdx = new ArrayList<>();
+    List<String> keptNames = new ArrayList<>();
+    Set<String> seen = new HashSet<>();
+    // duplicate_headers: first_wins
+    for (int i = 0; i < rawHeaders.length; i++) {
+      String h = rawHeaders[i].trim();
+      if (!h.isEmpty() && seen.add(h)) {
+        keptIdx.add(i);
+        keptNames.add(h);
+      }
+    }
+    return new DelimitedHeader(List.copyOf(keptIdx), List.copyOf(keptNames), splitRegex);
+  }
+
+  public static String delimitedLineToJson(
+      String line, DelimitedHeader header, ObjectMapper mapper) throws Exception {
+    String[] cols = line.split(header.splitRegex(), -1);
+    Map<String, String> obj = new LinkedHashMap<>();
+    List<Integer> keptIdx = header.keptIndices();
+    List<String> keptNames = header.keptNames();
+    for (int k = 0; k < keptIdx.size(); k++) {
+      int idx = keptIdx.get(k);
+      obj.put(keptNames.get(k), idx < cols.length ? cols[idx] : "");
+    }
+    return mapper.writeValueAsString(obj);
+  }
+
   private List<String> applyDelimitedToJson(String payload, boolean expandArrays) {
     try {
       ObjectMapper mapper = new ObjectMapper();
@@ -216,40 +249,18 @@ public record PayloadTransformStep(String type, String program, String delimiter
       if (lines.length == 0 || lines[0].isBlank()) {
         return List.of();
       }
-      String splitRegex = Pattern.quote(delimiter);
-      String[] rawHeaders = lines[0].split(splitRegex, -1);
-      List<Integer> keptIdx = new ArrayList<>();
-      List<String> keptNames = new ArrayList<>();
-      Set<String> seen = new HashSet<>();
-      // duplicate_headers: first_wins
-      for (int i = 0; i < rawHeaders.length; i++) {
-        String h = rawHeaders[i].trim();
-        if (!h.isEmpty() && seen.add(h)) {
-          keptIdx.add(i);
-          keptNames.add(h);
-        }
-      }
-      List<Map<String, String>> objects = new ArrayList<>();
+      DelimitedHeader header = parseDelimitedHeader(lines[0], delimiter);
+      List<String> objects = new ArrayList<>();
       for (int r = 1; r < lines.length; r++) {
         if (lines[r].isBlank()) {
           continue;
         }
-        String[] cols = lines[r].split(splitRegex, -1);
-        Map<String, String> obj = new LinkedHashMap<>();
-        for (int k = 0; k < keptIdx.size(); k++) {
-          int idx = keptIdx.get(k);
-          obj.put(keptNames.get(k), idx < cols.length ? cols[idx] : "");
-        }
-        objects.add(obj);
+        objects.add(delimitedLineToJson(lines[r], header, mapper));
       }
       if (expandArrays) {
-        List<String> out = new ArrayList<>(objects.size());
-        for (Map<String, String> obj : objects) {
-          out.add(mapper.writeValueAsString(obj));
-        }
-        return out;
+        return objects;
       }
-      return List.of(mapper.writeValueAsString(objects));
+      return List.of("[" + String.join(",", objects) + "]");
     } catch (Exception ex) {
       throw new IllegalArgumentException("delimited_to_json transform failed: " + ex.getMessage(), ex);
     }

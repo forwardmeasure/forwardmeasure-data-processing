@@ -190,4 +190,72 @@ class CamelMicroRouteIT {
         IllegalArgumentException.class,
         () -> new PayloadTransformStep("groovy", "println 1"));
   }
+
+  @Test
+  void streamsDelimitedLinesOnWorkerRespectingMaxRecords() throws Exception {
+    Path inDir = tempDir.resolve("stream-in");
+    Files.createDirectories(inDir);
+    StringBuilder csv = new StringBuilder("id,city\n");
+    for (int i = 1; i <= 10; i++) {
+      csv.append("r-").append(i).append(",City").append(i).append('\n');
+    }
+    Files.writeString(inDir.resolve("rows.csv"), csv.toString(), StandardCharsets.UTF_8);
+
+    String yaml = """
+        pipeline:
+          transforms:
+            - type: ReadFromCamel
+              name: StreamSrc
+              config:
+                uri: "file://%s?noop=true&antInclude=rows.csv"
+                max_records: 3
+                poll_timeout_ms: 500
+                schema:
+                  payload: STRING
+                post_steps:
+                  - type: delimited_to_json
+                    delimiter: ","
+            - type: WriteToText
+              name: Out
+              input: StreamSrc
+              config:
+                path: "%s"
+        """.formatted(inDir, tempDir.resolve("stream-out"));
+
+    PipelineSpec spec =
+        new PipelineSpec(
+            FdpPlanner.API_VERSION,
+            "camel-stream-max-records",
+            "tenant-a",
+            ExecutionMode.BOUNDED,
+            DeliverySemantics.EXACTLY_ONCE,
+            new ErrorPolicy("dlq", 0.0, true),
+            1,
+            yaml);
+    FdpExecutionPlan plan = new FdpPlanner().plan(spec);
+    Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all());
+    bindings.putAll(FdpFileBindings.all(tempDir));
+    bindings.putAll(FdpCamelBindings.all(SecretResolver.fromMap(Map.of())));
+
+    assertEquals(
+        PipelineResult.State.DONE,
+        FdpFlinkRuntime.run(plan, bindings, "[local]", 5_000L).waitUntilFinish());
+
+    List<String> lines;
+    try (var s = Files.list(tempDir)) {
+      lines =
+          s.filter(p -> p.getFileName().toString().startsWith("stream-out"))
+              .flatMap(
+                  p -> {
+                    try {
+                      return Files.readAllLines(p, StandardCharsets.UTF_8).stream();
+                    } catch (Exception e) {
+                      throw new RuntimeException(e);
+                    }
+                  })
+              .filter(l -> !l.isBlank())
+              .toList();
+    }
+    assertEquals(3, lines.size());
+  }
 }

@@ -6,8 +6,15 @@ import com.forwardmeasure.dataprocessing.api.SecretRef;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.compiler.FdpCoreBindings;
 import com.forwardmeasure.dataprocessing.compiler.PayloadTransformStep;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.Serializable;
+import java.io.StringReader;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -43,10 +50,15 @@ import org.apache.camel.impl.DefaultCamelContext;
  *   <li><b>Sink ({@code WriteToCamel}):</b> {@code Row/JSON -> pre_steps (jq/xslt) -> Camel
  *       endpoint -> post_steps (jq/xslt)}, with scheme allowlist, {@code secret://} resolution, and
  *       optional DLQ routing.
- *   <li><b>Source ({@code ReadFromCamel}):</b> bounded {@code ConsumerTemplate} poll ({@code
- *       max_records}, {@code poll_timeout_ms}) → {@code pre_steps} → {@code post_steps} → typed
- *       Beam {@link Row} matching the declared {@code schema} (JSON object fields or raw {@code
- *       payload} string).
+ *   <li><b>Source ({@code ReadFromCamel}):</b> worker-side streaming {@link CamelReadDoFn} (zero
+ *       driver buffering, seeded by a single trigger element) polling Camel's {@code
+ *       ConsumerTemplate} ({@code max_records}, {@code poll_timeout_ms}) → {@code pre_steps} →
+ *       {@code post_steps} → typed Beam {@link Row} matching the declared {@code schema}. Streams
+ *       {@code delimited_to_json} and {@code jsonl_split} line-by-line from {@link InputStream}
+ *       without loading the full file into heap.
+ *       <p><b>Boundary:</b> {@code ReadFromCamel} is a single-reader bounded source suited for
+ *       batch/edge/file/HTTP/SFTP ingestion. For partitioned, checkpointed unbounded streaming, use
+ *       {@code ReadFromPulsar} ({@code PulsarIO}) or {@code ReadFromKafka} ({@code KafkaIO}).
  * </ul>
  */
 public final class FdpCamelBindings {
@@ -93,10 +105,22 @@ public final class FdpCamelBindings {
         List<PayloadTransformStep> postSteps = PayloadTransformStep.parseAndValidate(cfg.get("post_steps"));
         Schema schema = SchemaConverter.toBeamSchema(node.outputs().get("main").schema());
 
-        List<Row> rows =
-            pollBounded(
-                uri, maxRecords, pollTimeoutMs, charsetName, expandArrays, preSteps, postSteps, schema);
-        PCollection<Row> pc = pipeline.apply(node.beamLabel(), Create.of(rows).withRowSchema(schema));
+        PCollection<Row> pc =
+            pipeline
+                .apply(node.beamLabel() + ".Trigger", Create.of("poll"))
+                .apply(
+                    node.beamLabel(),
+                    ParDo.of(
+                        new CamelReadDoFn(
+                            uri,
+                            maxRecords,
+                            pollTimeoutMs,
+                            charsetName,
+                            expandArrays,
+                            preSteps,
+                            postSteps,
+                            schema)))
+                .setRowSchema(schema);
         return Map.of("main", pc);
       }
     };
@@ -150,60 +174,182 @@ public final class FdpCamelBindings {
     };
   }
 
-  private static List<Row> pollBounded(
-      String uri,
-      int maxRecords,
-      long pollTimeoutMs,
-      String charsetName,
-      boolean expandArrays,
-      List<PayloadTransformStep> preSteps,
-      List<PayloadTransformStep> postSteps,
-      Schema schema) {
-    ObjectMapper mapper = new ObjectMapper();
-    Charset charset =
-        (charsetName == null || charsetName.isBlank()) ? null : Charset.forName(charsetName);
-    List<Row> rows = new ArrayList<>();
-    try (DefaultCamelContext ctx = new DefaultCamelContext()) {
-      ctx.start();
-      try (ConsumerTemplate consumer = ctx.createConsumerTemplate()) {
-        while (rows.size() < maxRecords) {
-          Exchange ex = consumer.receive(uri, pollTimeoutMs);
-          if (ex == null) {
-            break;
+  private static final class CamelReadDoFn extends DoFn<String, Row> implements Serializable {
+    private final String uri;
+    private final int maxRecords;
+    private final long pollTimeoutMs;
+    private final String charsetName;
+    private final boolean expandArrays;
+    private final List<PayloadTransformStep> preSteps;
+    private final List<PayloadTransformStep> postSteps;
+    private final Schema schema;
+
+    private transient DefaultCamelContext context;
+    private transient ConsumerTemplate consumer;
+    private transient ObjectMapper mapper;
+    private transient Charset charset;
+
+    CamelReadDoFn(
+        String uri,
+        int maxRecords,
+        long pollTimeoutMs,
+        String charsetName,
+        boolean expandArrays,
+        List<PayloadTransformStep> preSteps,
+        List<PayloadTransformStep> postSteps,
+        Schema schema) {
+      this.uri = uri;
+      this.maxRecords = maxRecords;
+      this.pollTimeoutMs = pollTimeoutMs;
+      this.charsetName = charsetName;
+      this.expandArrays = expandArrays;
+      this.preSteps = new ArrayList<>(preSteps);
+      this.postSteps = new ArrayList<>(postSteps);
+      this.schema = schema;
+    }
+
+    @Setup
+    public void setup() throws Exception {
+      this.mapper = new ObjectMapper();
+      this.charset =
+          (charsetName == null || charsetName.isBlank())
+              ? StandardCharsets.UTF_8
+              : Charset.forName(charsetName);
+      this.context = new DefaultCamelContext();
+      this.context.start();
+      this.consumer = context.createConsumerTemplate();
+    }
+
+    @ProcessElement
+    public void process(@Element String ignored, OutputReceiver<Row> out) throws Exception {
+      int emitted = 0;
+      while (emitted < maxRecords) {
+        Exchange ex = consumer.receive(uri, pollTimeoutMs);
+        if (ex == null) {
+          break;
+        }
+        try {
+          emitted = processExchange(ex, emitted, out);
+        } finally {
+          consumer.doneUoW(ex);
+        }
+      }
+    }
+
+    private int processExchange(Exchange ex, int emitted, OutputReceiver<Row> out)
+        throws Exception {
+      // Streaming fast-path: avoid buffering multi-GB delimited or JSONL files as one String
+      if (preSteps.isEmpty() && expandArrays && !postSteps.isEmpty()) {
+        PayloadTransformStep first = postSteps.get(0);
+        if ("delimited_to_json".equals(first.type()) || "jsonl_split".equals(first.type())) {
+          List<PayloadTransformStep> tail = postSteps.subList(1, postSteps.size());
+          return streamLineByLine(ex, first, tail, emitted, out);
+        }
+      }
+      String raw = readBodyAsString(ex);
+      if (raw == null) {
+        return emitted;
+      }
+      List<String> afterPre = PayloadTransformStep.applyAllExpanding(raw, preSteps, expandArrays);
+      for (String item : afterPre) {
+        List<String> afterPost =
+            PayloadTransformStep.applyAllExpanding(item, postSteps, expandArrays);
+        for (String finalPayload : afterPost) {
+          if (emitted >= maxRecords) {
+            return emitted;
           }
-          String raw;
-          if (charset != null) {
-            byte[] bytes = ex.getIn().getBody(byte[].class);
-            raw = bytes == null ? ex.getIn().getBody(String.class) : new String(bytes, charset);
-          } else {
-            raw = ex.getIn().getBody(String.class);
+          out.output(FdpCoreBindings.payloadToRow(finalPayload, schema, mapper));
+          emitted++;
+        }
+      }
+      return emitted;
+    }
+
+    private int streamLineByLine(
+        Exchange ex,
+        PayloadTransformStep first,
+        List<PayloadTransformStep> tail,
+        int emitted,
+        OutputReceiver<Row> out)
+        throws Exception {
+      try (BufferedReader reader = openLineReader(ex)) {
+        if (reader == null) {
+          return emitted;
+        }
+        PayloadTransformStep.DelimitedHeader header = null;
+        if ("delimited_to_json".equals(first.type())) {
+          String headerLine = reader.readLine();
+          if (headerLine == null || headerLine.isBlank()) {
+            return emitted;
           }
-          if (raw == null) {
+          header = PayloadTransformStep.parseDelimitedHeader(headerLine, first.delimiter());
+        }
+        String line;
+        while (emitted < maxRecords && (line = reader.readLine()) != null) {
+          if (line.isBlank()) {
             continue;
           }
-          List<String> afterPre =
-              PayloadTransformStep.applyAllExpanding(raw, preSteps, expandArrays);
-          for (String item : afterPre) {
-            List<String> afterPost =
-                PayloadTransformStep.applyAllExpanding(item, postSteps, expandArrays);
-            for (String finalPayload : afterPost) {
-              if (rows.size() >= maxRecords) {
-                break;
-              }
-              rows.add(FdpCoreBindings.payloadToRow(finalPayload, schema, mapper));
+          String item =
+              header != null
+                  ? PayloadTransformStep.delimitedLineToJson(line, header, mapper)
+                  : line.trim();
+          List<String> afterTail = PayloadTransformStep.applyAllExpanding(item, tail, true);
+          for (String finalPayload : afterTail) {
+            if (emitted >= maxRecords) {
+              return emitted;
             }
-            if (rows.size() >= maxRecords) {
-              break;
-            }
+            out.output(FdpCoreBindings.payloadToRow(finalPayload, schema, mapper));
+            emitted++;
           }
         }
       }
-    } catch (RuntimeException ex) {
-      throw ex;
-    } catch (Exception ex) {
-      throw new IllegalStateException("ReadFromCamel route failed: " + ex.getMessage(), ex);
+      return emitted;
     }
-    return rows;
+
+    /**
+     * Opens a true line-by-line reader without double-decoding {@code charset}: reads raw bytes
+     * directly for {@link File} bodies, wraps raw {@link InputStream} bodies with {@code charset},
+     * and avoids re-encoding already-decoded {@link String} bodies.
+     */
+    private BufferedReader openLineReader(Exchange ex) throws Exception {
+      Object rawBody = ex.getIn().getBody();
+      if (rawBody instanceof String s) {
+        return new BufferedReader(new StringReader(s));
+      }
+      if (rawBody instanceof InputStream is) {
+        return new BufferedReader(new InputStreamReader(is, charset));
+      }
+      File file = ex.getIn().getBody(File.class);
+      if (file != null && file.isFile()) {
+        return Files.newBufferedReader(file.toPath(), charset);
+      }
+      String fallback = ex.getIn().getBody(String.class);
+      return fallback == null ? null : new BufferedReader(new StringReader(fallback));
+    }
+
+    private String readBodyAsString(Exchange ex) {
+      if (charsetName != null && !charsetName.isBlank()) {
+        byte[] bytes = ex.getIn().getBody(byte[].class);
+        return bytes == null ? ex.getIn().getBody(String.class) : new String(bytes, charset);
+      }
+      return ex.getIn().getBody(String.class);
+    }
+
+    @Teardown
+    public void teardown() {
+      try {
+        if (consumer != null) {
+          consumer.close();
+        }
+      } catch (Exception ignored) {
+      }
+      try {
+        if (context != null) {
+          context.close();
+        }
+      } catch (Exception ignored) {
+      }
+    }
   }
 
   private static String resolveCharset(String configured, String uri) {
