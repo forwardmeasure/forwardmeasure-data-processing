@@ -10,8 +10,8 @@
     <relativePath>../pom.xml</relativePath>
   </parent>
   <artifactId>fdp-connectors-camel</artifactId>
-  <name>forwardmeasure-data-processing :: Connectors :: Camel (Opt-In Micro-Routes)</name>
-  <description>Opt-in generic Apache Camel connector modeling every source/sink as a micro-route (pre_steps -> endpoint -> post_steps) with pure-Java jq (JSON) and Saxon XSLT 3.0 (XML) payload steps, scheme allowlist, secret:// resolution, and DLQ routing.</description>
+  <name>forwardmeasure-data-processing :: Connectors :: Camel (Kamelets &amp; Micro-Routes)</name>
+  <description>Apache Camel Kamelet connector modeling every source/sink as a schema-validated micro-route (pre_steps -> kamelet/endpoint -> post_steps) with pure-Java jq (JSON) and Saxon XSLT 3.0 (XML) payload steps, Kamelet allowlist, optional cloud/format profiles (aws, azure, gcp, sftp, parquet, all-kamelets), secret:// enforcement, and allowedRoot file confinement.</description>
   <properties>
     <fdp.convergence.fail>false</fdp.convergence.fail>
   </properties>
@@ -42,6 +42,18 @@
     </dependency>
     <dependency>
       <groupId>org.apache.camel</groupId>
+      <artifactId>camel-kamelet</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.camel</groupId>
+      <artifactId>camel-yaml-dsl</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.camel.kamelets</groupId>
+      <artifactId>camel-kamelets</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.camel</groupId>
       <artifactId>camel-direct</artifactId>
     </dependency>
     <dependency>
@@ -53,12 +65,77 @@
       <artifactId>camel-file</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.apache.camel</groupId>
+      <artifactId>camel-file-watch</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.camel</groupId>
+      <artifactId>camel-http</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
     </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>
       <artifactId>slf4j-api</artifactId>
     </dependency>
   </dependencies>
+  <profiles>
+    <!-- Optional cloud/transport/format component bundles for runner images -->
+    <profile>
+      <id>aws</id>
+      <dependencies>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-aws2-s3</artifactId></dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>azure</id>
+      <dependencies>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-storage-blob</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-storage-datalake</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-eventhubs</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-servicebus</artifactId></dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>gcp</id>
+      <dependencies>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-google-storage</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-google-pubsub</artifactId></dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>sftp</id>
+      <dependencies>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-ftp</artifactId></dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>parquet</id>
+      <dependencies>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-parquet-avro</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-avro</artifactId></dependency>
+      </dependencies>
+    </profile>
+    <profile>
+      <id>all-kamelets</id>
+      <dependencies>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-aws2-s3</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-storage-blob</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-storage-datalake</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-eventhubs</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-azure-servicebus</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-google-storage</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-google-pubsub</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-ftp</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-parquet-avro</artifactId></dependency>
+        <dependency><groupId>org.apache.camel</groupId><artifactId>camel-avro</artifactId></dependency>
+      </dependencies>
+    </profile>
+  </profiles>
 </project>
