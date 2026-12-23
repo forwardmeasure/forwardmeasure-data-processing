@@ -107,6 +107,17 @@
     <spring-boot.version>4.1.1</spring-boot.version>
     <spotless.version>3.10.4</spotless.version>
     <google-java-format.version>1.36.0</google-java-format.version>
+    <fabric8.docker.version>0.49.0</fabric8.docker.version>
+
+    <!-- Container image build settings (aligned with forwardmeasure-java-parent) -->
+    <container-image.registry>docker.io</container-image.registry>
+    <container-image.group>forwardmeasure</container-image.group>
+    <container-image.tag>${project.version}</container-image.tag>
+    <container-image.build>false</container-image.build>
+    <container-image.push>false</container-image.push>
+    <container-image.skip.push>true</container-image.skip.push>
+    <container-image.buildx.platform>linux/amd64</container-image.buildx.platform>
+    <container-image.base-jre>eclipse-temurin:25-jre-ubi10-minimal@sha256:35f47084a4c1e34636fc8842780d5ca1e85b1b74de139723d1a541137932ddf2</container-image.base-jre>
   </properties>
 
   <modules>
@@ -656,6 +667,14 @@
           <version>${spring-boot.version}</version>
         </plugin>
         <plugin>
+          <groupId>io.fabric8</groupId>
+          <artifactId>docker-maven-plugin</artifactId>
+          <version>${fabric8.docker.version}</version>
+          <configuration>
+            <skipPush>${container-image.skip.push}</skipPush>
+          </configuration>
+        </plugin>
+        <plugin>
           <groupId>com.diffplug.spotless</groupId>
           <artifactId>spotless-maven-plugin</artifactId>
           <version>${spotless.version}</version>
@@ -763,4 +782,25 @@
       </plugin>
 </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <id>container-image</id>
+      <properties>
+        <container-image.build>true</container-image.build>
+      </properties>
+    </profile>
+    <profile>
+      <id>push-container-image</id>
+      <activation>
+        <property>
+          <name>container-image.push</name>
+          <value>true</value>
+        </property>
+      </activation>
+      <properties>
+        <container-image.skip.push>false</container-image.skip.push>
+      </properties>
+    </profile>
+  </profiles>
 </project>
