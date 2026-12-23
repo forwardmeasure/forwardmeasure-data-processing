@@ -2,8 +2,11 @@ package com.forwardmeasure.dataprocessing.connectors.opensearch;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
+import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretRef;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
+import com.forwardmeasure.dataprocessing.compiler.JsonSchemaValidatorSupport;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.Serializable;
@@ -61,11 +64,20 @@ public final class FdpOpenSearchBindings {
   private FdpOpenSearchBindings() {}
 
   public static Map<String, NodeBinding> all(SecretResolver secrets) {
-    NodeBinding write = writeToOpenSearch(secrets);
+    return all(secrets, null);
+  }
+
+  public static Map<String, NodeBinding> all(SecretResolver secrets, SchemaResolver schemaResolver) {
+    NodeBinding write = writeToOpenSearch(secrets, schemaResolver);
     return Map.of(write.descriptor().yamlType(), write);
   }
 
   public static NodeBinding writeToOpenSearch(SecretResolver secrets) {
+    return writeToOpenSearch(secrets, null);
+  }
+
+  public static NodeBinding writeToOpenSearch(
+      SecretResolver secrets, SchemaResolver schemaResolver) {
     BindingDescriptor desc =
         new BindingDescriptor(
             "WriteToOpenSearch", "fdp.opensearch.write", "1.0.0", false, true, true, "sdk");
@@ -96,12 +108,23 @@ public final class FdpOpenSearchBindings {
         String caPem = resolveOptionalSecret(cfg.path("ca_certificate").asText(""), secrets);
         String authHeader = basicAuthHeader(username, password);
 
+        String outputSchemaJson = resolveOutputSchemaJson(cfg, schemaResolver, node.nodeId());
         String settingsJson = loadSettingsJson(cfg, node.nodeId());
+        if (settingsJson == null && outputSchemaJson != null && outputSchemaJson.contains("\"mappings\"")) {
+          settingsJson = outputSchemaJson;
+        }
         if (settingsJson != null) {
           ensureIndex(baseUrl, index, settingsJson, authHeader, caPem);
         }
+        String validationSchemaJson =
+            outputSchemaJson != null
+                ? outputSchemaJson
+                : (settingsJson != null && settingsJson.contains("\"mappings\"")
+                    ? settingsJson
+                    : null);
 
         PCollection<Row> input = inputs.values().iterator().next();
+        String payloadField = detectPayloadField(input.getSchema(), cfg.path("payload_field").asText(""));
         String errPort = node.declaredErrorOutput();
         if (errPort == null) {
           input
@@ -109,7 +132,17 @@ public final class FdpOpenSearchBindings {
                   node.beamLabel(),
                   ParDo.of(
                       new BulkWriteDoFn(
-                          baseUrl, index, idField, batchSize, authHeader, caPem, null, null, null)))
+                          baseUrl,
+                          index,
+                          idField,
+                          payloadField,
+                          validationSchemaJson,
+                          batchSize,
+                          authHeader,
+                          caPem,
+                          null,
+                          null,
+                          null)))
               .setRowSchema(input.getSchema());
           return Map.of();
         }
@@ -125,6 +158,8 @@ public final class FdpOpenSearchBindings {
                             baseUrl,
                             index,
                             idField,
+                            payloadField,
+                            validationSchemaJson,
                             batchSize,
                             authHeader,
                             caPem,
@@ -245,6 +280,44 @@ public final class FdpOpenSearchBindings {
     return SecretRef.isSecretRef(value) ? secrets.resolve(new SecretRef(value)) : value;
   }
 
+  private static String resolveOutputSchemaJson(
+      JsonNode cfg, SchemaResolver schemaResolver, String nodeId) {
+    String url = cfg.path("output_schema_url").asText("");
+    if (url.isBlank()) {
+      return null;
+    }
+    if (schemaResolver == null) {
+      throw new IllegalStateException(
+          "WriteToOpenSearch at "
+              + nodeId
+              + " declares output_schema_url='"
+              + url
+              + "' but no SchemaResolver was configured");
+    }
+    String authSecret = cfg.path("schema_auth_secret").asText(null);
+    ResolvedSchema resolved = schemaResolver.resolve(url, authSecret);
+    return resolved.content();
+  }
+
+  private static String detectPayloadField(Schema schema, String configured) {
+    if (configured != null && !configured.isBlank()) {
+      if (!schema.hasField(configured)) {
+        throw new IllegalArgumentException(
+            "WriteToOpenSearch payload_field '" + configured + "' not found in input schema");
+      }
+      return configured;
+    }
+    if (schema.getFieldCount() == 1) {
+      Schema.Field only = schema.getField(0);
+      String name = only.getName();
+      if (("payload".equals(name) || "json".equals(name))
+          && only.getType().getTypeName() == Schema.TypeName.STRING) {
+        return name;
+      }
+    }
+    return null;
+  }
+
   private static String loadSettingsJson(JsonNode cfg, String nodeId) {
     String inline = cfg.path("index_settings_json").asText("");
     String file = cfg.path("index_settings_file").asText("");
@@ -278,6 +351,8 @@ public final class FdpOpenSearchBindings {
     private final String baseUrl;
     private final String index;
     private final String idField;
+    private final String payloadField;
+    private final String validationSchemaJson;
     private final int batchSize;
     private final String authHeader;
     private final String caPem;
@@ -293,6 +368,8 @@ public final class FdpOpenSearchBindings {
         String baseUrl,
         String index,
         String idField,
+        String payloadField,
+        String validationSchemaJson,
         int batchSize,
         String authHeader,
         String caPem,
@@ -302,6 +379,8 @@ public final class FdpOpenSearchBindings {
       this.baseUrl = baseUrl;
       this.index = index;
       this.idField = idField;
+      this.payloadField = payloadField;
+      this.validationSchemaJson = validationSchemaJson;
       this.batchSize = batchSize;
       this.authHeader = authHeader;
       this.caPem = caPem;
@@ -321,11 +400,59 @@ public final class FdpOpenSearchBindings {
     public void process(
         @Element Row row, BoundedWindow window, @Timestamp Instant timestamp, MultiOutputReceiver out)
         throws IOException, InterruptedException {
-      if (!row.getSchema().hasField(idField) || row.getValue(idField) == null) {
-        emitOrThrow(row, "Missing id_field '" + idField + "'", out);
-        return;
+      String id;
+      String docJson;
+      if (payloadField != null) {
+        Object raw = row.getValue(payloadField);
+        if (raw == null || String.valueOf(raw).isBlank()) {
+          emitOrThrow(row, "Blank payload_field '" + payloadField + "'", out);
+          return;
+        }
+        docJson = String.valueOf(raw);
+        JsonNode docNode;
+        try {
+          docNode = mapper.readTree(docJson);
+        } catch (Exception ex) {
+          emitOrThrow(row, "Invalid JSON payload: " + ex.getMessage(), out);
+          return;
+        }
+        if (!docNode.isObject()) {
+          emitOrThrow(row, "OpenSearch document payload must be a JSON object", out);
+          return;
+        }
+        JsonNode idNode = docNode.path(idField);
+        if (idNode.isMissingNode() || idNode.isNull() || idNode.asText("").isBlank()) {
+          emitOrThrow(row, "Missing id_field '" + idField + "' in JSON payload", out);
+          return;
+        }
+        id = idNode.asText();
+        docJson = mapper.writeValueAsString(docNode);
+      } else {
+        if (!row.getSchema().hasField(idField) || row.getValue(idField) == null) {
+          emitOrThrow(row, "Missing id_field '" + idField + "'", out);
+          return;
+        }
+        id = java.util.Objects.toString(row.getValue(idField));
+        if (id.isBlank()) {
+          emitOrThrow(row, "Blank id_field '" + idField + "'", out);
+          return;
+        }
+        Map<String, Object> doc = new LinkedHashMap<>();
+        for (Schema.Field field : row.getSchema().getFields()) {
+          doc.put(field.getName(), row.getValue(field.getName()));
+        }
+        docJson = mapper.writeValueAsString(doc);
       }
-      pending.add(new PendingRow(row, window, timestamp));
+
+      if (validationSchemaJson != null) {
+        List<String> violations = JsonSchemaValidatorSupport.validate(validationSchemaJson, docJson);
+        if (!violations.isEmpty()) {
+          emitOrThrow(row, "Pre-flight schema violation: " + String.join("; ", violations), out);
+          return;
+        }
+      }
+
+      pending.add(new PendingRow(row, id, docJson, window, timestamp));
       if (pending.size() >= batchSize) {
         flush(out);
       }
@@ -366,15 +493,9 @@ public final class FdpOpenSearchBindings {
         throws IOException, InterruptedException {
       StringBuilder ndjson = new StringBuilder();
       for (PendingRow pr : batch) {
-        Row row = pr.row();
-        String id = java.util.Objects.toString(row.getValue(idField));
-        Map<String, Object> action = Map.of("index", Map.of("_index", index, "_id", id));
+        Map<String, Object> action = Map.of("index", Map.of("_index", index, "_id", pr.id()));
         ndjson.append(mapper.writeValueAsString(action)).append('\n');
-        Map<String, Object> doc = new LinkedHashMap<>();
-        for (Schema.Field field : row.getSchema().getFields()) {
-          doc.put(field.getName(), row.getValue(field.getName()));
-        }
-        ndjson.append(mapper.writeValueAsString(doc)).append('\n');
+        ndjson.append(pr.docJson()).append('\n');
       }
       HttpRequest.Builder req =
           HttpRequest.newBuilder(URI.create(baseUrl + "/_bulk"))
@@ -430,7 +551,8 @@ public final class FdpOpenSearchBindings {
       return err.build();
     }
 
-    private record PendingRow(Row row, BoundedWindow window, Instant timestamp) {}
+    private record PendingRow(
+        Row row, String id, String docJson, BoundedWindow window, Instant timestamp) {}
 
     private record FailedItem(PendingRow item, String reason) {}
   }

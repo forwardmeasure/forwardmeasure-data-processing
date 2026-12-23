@@ -39,6 +39,7 @@
     <camel.version>4.23.0</camel.version>
     <jackson-jq.version>1.6.5</jackson-jq.version>
     <saxon.version>13.1</saxon.version>
+    <json-schema-validator.version>2.0.8</json-schema-validator.version>
     <opensearch-testcontainers.version>4.1.0</opensearch-testcontainers.version>
     <postgresql.version>42.7.15</postgresql.version>
     <jackson.version>2.22.3</jackson.version>
@@ -418,6 +419,11 @@
         <groupId>net.sf.saxon</groupId>
         <artifactId>Saxon-HE</artifactId>
         <version>${saxon.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.networknt</groupId>
+        <artifactId>json-schema-validator</artifactId>
+        <version>${json-schema-validator.version}</version>
       </dependency>
       <dependency>
         <groupId>org.opensearch</groupId>

@@ -2,12 +2,16 @@ package com.forwardmeasure.dataprocessing.planner;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
+import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
+import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretRef;
 import com.forwardmeasure.dataprocessing.api.SpecDigest;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.apache.beam.sdk.extensions.yaml.frontend.model.Document;
 import org.apache.beam.sdk.extensions.yaml.frontend.model.meta.Outcome;
 import org.apache.beam.sdk.extensions.yaml.frontend.parser.ParsedDocument;
@@ -29,18 +33,31 @@ public final class FdpPlanner {
   public static final String API_VERSION = "fdp.forwardmeasure.com/v1alpha1";
 
   private static final Set<String> SECRET_CONFIG_KEYS =
-      Set.of("password", "token", "secret", "api_key", "client_secret");
+      Set.of("password", "token", "secret", "api_key", "client_secret", "auth_secret");
+
+  private static final Set<String> SCHEMA_URL_KEYS =
+      Set.of("input_schema_url", "output_schema_url", "schema_url");
 
   private final YamlParser parser;
   private final BindingCatalogue catalogue;
+  private final SchemaResolver schemaResolver;
 
   public FdpPlanner() {
-    this(standardCatalogue());
+    this(standardCatalogue(), null);
   }
 
   public FdpPlanner(BindingCatalogue catalogue) {
+    this(catalogue, null);
+  }
+
+  public FdpPlanner(SchemaResolver schemaResolver) {
+    this(standardCatalogue(), schemaResolver);
+  }
+
+  public FdpPlanner(BindingCatalogue catalogue, SchemaResolver schemaResolver) {
     this.parser = new YamlParser();
     this.catalogue = catalogue;
+    this.schemaResolver = schemaResolver;
   }
 
   public static BindingCatalogue standardCatalogue() {
@@ -61,6 +78,8 @@ public final class FdpPlanner {
             new BindingDescriptor("ReadDelimitedFile", "fdp.files.csv.read", "1.0.0", true, false, true, "sdk"),
             new BindingDescriptor("ValidateContract", "fdp.contract.validate", "1.0.0", false, false, true, "sdk"),
             new BindingDescriptor("NormalizeFields", "fdp.fields.normalize", "1.0.0", false, false, true, "sdk"),
+            new BindingDescriptor("TransformPayload", "fdp.payload.transform", "1.0.0", false, false, true, "sdk"),
+            new BindingDescriptor("ValidateJsonSchema", "fdp.schema.validate", "1.0.0", false, false, true, "sdk"),
             new BindingDescriptor("DetectPattern", "fdp.cep.detect-pattern", "1.0.0", false, false, true, "flink-cep"));
     for (BindingDescriptor d : fdpDescriptors) {
       cat = cat.with(d);
@@ -76,21 +95,44 @@ public final class FdpPlanner {
     ExecutionPlan plan = planOutcome.orThrow();
 
     List<String> cepNodes = new ArrayList<>();
+    Map<String, ResolvedSchema> resolvedSchemas = new LinkedHashMap<>();
     for (PlannedNode node : plan.nodes()) {
       enforceNoInlineSecrets(node.nodeId(), node.config());
+      resolveNodeSchemas(node.config(), resolvedSchemas);
       if ("DetectPattern".equals(node.type())) {
         validateCepGuardrails(node.nodeId(), node.config());
         cepNodes.add(node.nodeId());
       }
     }
 
+    String digest = SpecDigest.sha256(spec);
+    if (!resolvedSchemas.isEmpty()) {
+      TreeMap<String, String> sorted = new TreeMap<>();
+      resolvedSchemas.forEach((url, schema) -> sorted.put(url, schema.sha256()));
+      digest = ResolvedSchema.sha256Hex(digest + "|" + sorted);
+    }
+
     return new FdpExecutionPlan(
         spec,
-        SpecDigest.sha256(spec),
+        digest,
         spec.executionMode(),
         plan,
         !cepNodes.isEmpty(),
-        cepNodes);
+        cepNodes,
+        resolvedSchemas);
+  }
+
+  private void resolveNodeSchemas(JsonNode config, Map<String, ResolvedSchema> resolved) {
+    if (schemaResolver == null || config == null || !config.isObject()) {
+      return;
+    }
+    String authSecret = config.path("schema_auth_secret").asText(null);
+    for (String key : SCHEMA_URL_KEYS) {
+      String url = config.path(key).asText("");
+      if (!url.isBlank() && !resolved.containsKey(url)) {
+        resolved.put(url, schemaResolver.resolve(url, authSecret));
+      }
+    }
   }
 
   private static void enforceNoInlineSecrets(String nodeId, JsonNode config) {

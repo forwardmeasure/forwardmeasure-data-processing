@@ -21,6 +21,10 @@
       <artifactId>fdp-api</artifactId>
     </dependency>
     <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-compiler</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.github.forwardmeasure</groupId>
       <artifactId>beam-yaml-compiler</artifactId>
     </dependency>

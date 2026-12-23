@@ -1,6 +1,9 @@
 package com.forwardmeasure.dataprocessing.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
+import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,9 +44,15 @@ public final class FdpCoreBindings {
   private FdpCoreBindings() {}
 
   public static Map<String, NodeBinding> all() {
+    return all(null);
+  }
+
+  public static Map<String, NodeBinding> all(SchemaResolver schemaResolver) {
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(CoreBindings.standard());
     add(bindings, normalizeFields());
     add(bindings, validateContract());
+    add(bindings, transformPayload());
+    add(bindings, validateJsonSchema(schemaResolver));
     return bindings;
   }
 
@@ -141,6 +150,444 @@ public final class FdpCoreBindings {
         return result;
       }
     };
+  }
+
+  public static NodeBinding transformPayload() {
+    BindingDescriptor desc =
+        new BindingDescriptor(
+            "TransformPayload", "fdp.payload.transform", "1.0.0", false, false, true, "sdk");
+    return new NodeBinding() {
+      @Override
+      public BindingDescriptor descriptor() {
+        return desc;
+      }
+
+      @Override
+      public Map<String, PCollection<Row>> apply(
+          Pipeline pipeline, PlannedNode node, Map<String, PCollection<Row>> inputs) {
+        PCollection<Row> in = inputs.values().iterator().next();
+        JsonNode cfg = node.config();
+        List<PayloadTransformStep> steps = PayloadTransformStep.parseAndValidate(cfg.get("steps"));
+        if (steps.isEmpty()) {
+          throw new IllegalArgumentException(
+              "TransformPayload at " + node.nodeId() + " requires a non-empty 'steps' list");
+        }
+        String payloadField = cfg.path("payload_field").asText("");
+        boolean expandArrays = cfg.path("expand_arrays").asBoolean(true);
+        Schema outSchema = resolveOutputSchema(node, cfg);
+        String errPort = node.declaredErrorOutput();
+
+        if (errPort == null) {
+          PCollection<Row> out =
+              in.apply(
+                      node.beamLabel(),
+                      ParDo.of(
+                          new StrictTransformPayloadDoFn(
+                              node.nodeId(), steps, payloadField, expandArrays, outSchema)))
+                  .setRowSchema(outSchema);
+          return Map.of("main", out);
+        }
+
+        Schema errSchema = SchemaConverter.toBeamSchema(node.outputs().get(errPort).schema());
+        TupleTag<Row> mainTag = new TupleTag<>("main");
+        TupleTag<Row> errTag = new TupleTag<>(errPort);
+        PCollectionTuple tuple =
+            in.apply(
+                node.beamLabel(),
+                ParDo.of(
+                        new TransformPayloadDoFn(
+                            node.nodeId(),
+                            steps,
+                            payloadField,
+                            expandArrays,
+                            outSchema,
+                            mainTag,
+                            errTag,
+                            errSchema))
+                    .withOutputTags(mainTag, TupleTagList.of(errTag)));
+        Map<String, PCollection<Row>> result = new LinkedHashMap<>();
+        result.put("main", tuple.get(mainTag).setRowSchema(outSchema));
+        result.put(errPort, tuple.get(errTag).setRowSchema(errSchema));
+        return result;
+      }
+    };
+  }
+
+  public static NodeBinding validateJsonSchema(SchemaResolver schemaResolver) {
+    BindingDescriptor desc =
+        new BindingDescriptor(
+            "ValidateJsonSchema", "fdp.schema.validate", "1.0.0", false, false, true, "sdk");
+    return new NodeBinding() {
+      @Override
+      public BindingDescriptor descriptor() {
+        return desc;
+      }
+
+      @Override
+      public Map<String, PCollection<Row>> apply(
+          Pipeline pipeline, PlannedNode node, Map<String, PCollection<Row>> inputs) {
+        PCollection<Row> in = inputs.values().iterator().next();
+        JsonNode cfg = node.config();
+        String schemaJson = resolveValidationSchema(cfg, schemaResolver, node.nodeId());
+        String payloadField = cfg.path("payload_field").asText("");
+        String errPort = node.declaredErrorOutput();
+
+        if (errPort == null) {
+          PCollection<Row> valid =
+              in.apply(
+                      node.beamLabel(),
+                      ParDo.of(
+                          new StrictValidateJsonSchemaDoFn(
+                              node.nodeId(), schemaJson, payloadField)))
+                  .setRowSchema(in.getSchema());
+          return Map.of("main", valid);
+        }
+
+        Schema errSchema = SchemaConverter.toBeamSchema(node.outputs().get(errPort).schema());
+        TupleTag<Row> mainTag = new TupleTag<>("main");
+        TupleTag<Row> errTag = new TupleTag<>(errPort);
+        PCollectionTuple tuple =
+            in.apply(
+                node.beamLabel(),
+                ParDo.of(
+                        new ValidateJsonSchemaDoFn(
+                            node.nodeId(), schemaJson, payloadField, mainTag, errTag, errSchema))
+                    .withOutputTags(mainTag, TupleTagList.of(errTag)));
+        Map<String, PCollection<Row>> result = new LinkedHashMap<>();
+        result.put("main", tuple.get(mainTag).setRowSchema(in.getSchema()));
+        result.put(errPort, tuple.get(errTag).setRowSchema(errSchema));
+        return result;
+      }
+    };
+  }
+
+  /**
+   * Extracts a payload string from {@code row}: honors explicit {@code payloadField}, auto-unwraps
+   * a single {@code payload}/{@code json} STRING column, or serializes all row fields to JSON.
+   */
+  public static String rowToPayload(Row row, String payloadField, ObjectMapper mapper)
+      throws Exception {
+    if (payloadField != null && !payloadField.isBlank()) {
+      if (!row.getSchema().hasField(payloadField)) {
+        throw new IllegalArgumentException(
+            "Configured payload_field '" + payloadField + "' not found in row schema");
+      }
+      Object val = row.getValue(payloadField);
+      return val == null ? "" : String.valueOf(val);
+    }
+    if (row.getSchema().getFieldCount() == 1) {
+      Schema.Field only = row.getSchema().getField(0);
+      String name = only.getName();
+      if (("payload".equals(name) || "json".equals(name))
+          && only.getType().getTypeName() == Schema.TypeName.STRING) {
+        Object val = row.getValue(name);
+        return val == null ? "" : String.valueOf(val);
+      }
+    }
+    Map<String, Object> obj = new LinkedHashMap<>();
+    for (Schema.Field f : row.getSchema().getFields()) {
+      obj.put(f.getName(), row.getValue(f.getName()));
+    }
+    return mapper.writeValueAsString(obj);
+  }
+
+  /** Converts a transformed JSON (or raw single-column XML/TSV) string into a typed Beam {@link Row}. */
+  public static Row payloadToRow(String payload, Schema schema, ObjectMapper mapper)
+      throws Exception {
+    if (schema.getFieldCount() == 1) {
+      Schema.Field only = schema.getField(0);
+      if ("payload".equals(only.getName()) || "json".equals(only.getName())) {
+        return Row.withSchema(schema).addValue(payload).build();
+      }
+    }
+    JsonNode json = mapper.readTree(payload);
+    Row.Builder rb = Row.withSchema(schema);
+    for (Schema.Field field : schema.getFields()) {
+      JsonNode val = json.path(field.getName());
+      if (val.isMissingNode() || val.isNull()) {
+        if ("payload".equals(field.getName())) {
+          rb.addValue(payload);
+        } else {
+          rb.addValue(field.getType().getNullable() ? null : "");
+        }
+      } else {
+        rb.addValue(
+            switch (field.getType().getTypeName()) {
+              case INT64 -> val.asLong();
+              case INT32 -> val.asInt();
+              case DOUBLE -> val.asDouble();
+              case BOOLEAN -> val.asBoolean();
+              default -> val.isTextual() ? val.asText() : val.toString();
+            });
+      }
+    }
+    return rb.build();
+  }
+
+  private static Schema resolveOutputSchema(PlannedNode node, JsonNode cfg) {
+    if (node.outputs().containsKey("main") && node.outputs().get("main").schema() != null) {
+      Schema declared = SchemaConverter.toBeamSchema(node.outputs().get("main").schema());
+      if (declared.getFieldCount() > 0) {
+        return declared;
+      }
+    }
+    if (cfg.has("schema") && cfg.get("schema").isObject()) {
+      Schema.Builder sb = Schema.builder();
+      cfg.get("schema")
+          .properties()
+          .forEach(
+              e -> {
+                String t = e.getValue().asText("STRING").toUpperCase(Locale.ROOT);
+                Schema.FieldType ft =
+                    switch (t) {
+                      case "INT64", "LONG" -> Schema.FieldType.INT64;
+                      case "INT32", "INT", "INTEGER" -> Schema.FieldType.INT32;
+                      case "DOUBLE", "FLOAT" -> Schema.FieldType.DOUBLE;
+                      case "BOOLEAN", "BOOL" -> Schema.FieldType.BOOLEAN;
+                      default -> Schema.FieldType.STRING;
+                    };
+                sb.addNullableField(e.getKey(), ft);
+              });
+      return sb.build();
+    }
+    return Schema.builder().addStringField("payload").build();
+  }
+
+  private static String resolveValidationSchema(
+      JsonNode cfg, SchemaResolver schemaResolver, String nodeId) {
+    String inline = cfg.path("schema_json").asText("");
+    if (!inline.isBlank()) {
+      return inline;
+    }
+    String url = cfg.path("schema_url").asText("");
+    if (url.isBlank()) {
+      url = cfg.path("output_schema_url").asText("");
+    }
+    if (url.isBlank()) {
+      url = cfg.path("input_schema_url").asText("");
+    }
+    if (url.isBlank()) {
+      throw new IllegalArgumentException(
+          "ValidateJsonSchema at "
+              + nodeId
+              + " requires 'schema_json', 'schema_url', 'output_schema_url', or 'input_schema_url'");
+    }
+    if (schemaResolver == null) {
+      throw new IllegalStateException(
+          "ValidateJsonSchema at "
+              + nodeId
+              + " references schema URL '"
+              + url
+              + "' but no SchemaResolver was configured");
+    }
+    String authSecret = cfg.path("schema_auth_secret").asText(null);
+    ResolvedSchema resolved = schemaResolver.resolve(url, authSecret);
+    return resolved.content();
+  }
+
+  private static Row buildErrorRow(Row row, Schema errSchema, String detail) {
+    Row.Builder err = Row.withSchema(errSchema);
+    for (Schema.Field field : errSchema.getFields()) {
+      if ("error_message".equals(field.getName())
+          || "error".equals(field.getName())
+          || "reason".equals(field.getName())) {
+        err.addValue(detail);
+      } else if ("failed_record".equals(field.getName())) {
+        err.addValue(row.toString());
+      } else if (row.getSchema().hasField(field.getName())) {
+        err.addValue(row.getValue(field.getName()));
+      } else {
+        err.addValue(null);
+      }
+    }
+    return err.build();
+  }
+
+  private static final class StrictTransformPayloadDoFn extends DoFn<Row, Row>
+      implements Serializable {
+    private final String stage;
+    private final List<PayloadTransformStep> steps;
+    private final String payloadField;
+    private final boolean expandArrays;
+    private final Schema outSchema;
+
+    private transient ObjectMapper mapper;
+
+    StrictTransformPayloadDoFn(
+        String stage,
+        List<PayloadTransformStep> steps,
+        String payloadField,
+        boolean expandArrays,
+        Schema outSchema) {
+      this.stage = stage;
+      this.steps = new ArrayList<>(steps);
+      this.payloadField = payloadField;
+      this.expandArrays = expandArrays;
+      this.outSchema = outSchema;
+    }
+
+    @Setup
+    public void setup() {
+      this.mapper = new ObjectMapper();
+    }
+
+    @ProcessElement
+    public void process(@Element Row row, OutputReceiver<Row> out) {
+      try {
+        String input = rowToPayload(row, payloadField, mapper);
+        List<String> results = PayloadTransformStep.applyAllExpanding(input, steps, expandArrays);
+        for (String item : results) {
+          out.output(payloadToRow(item, outSchema, mapper));
+        }
+      } catch (Exception ex) {
+        throw new IllegalStateException(
+            "TransformPayload failed at " + stage + ": " + ex.getMessage(), ex);
+      }
+    }
+  }
+
+  private static final class TransformPayloadDoFn extends DoFn<Row, Row> implements Serializable {
+    private final String stage;
+    private final List<PayloadTransformStep> steps;
+    private final String payloadField;
+    private final boolean expandArrays;
+    private final Schema outSchema;
+    private final TupleTag<Row> mainTag;
+    private final TupleTag<Row> errTag;
+    private final Schema errSchema;
+
+    private transient ObjectMapper mapper;
+
+    TransformPayloadDoFn(
+        String stage,
+        List<PayloadTransformStep> steps,
+        String payloadField,
+        boolean expandArrays,
+        Schema outSchema,
+        TupleTag<Row> mainTag,
+        TupleTag<Row> errTag,
+        Schema errSchema) {
+      this.stage = stage;
+      this.steps = new ArrayList<>(steps);
+      this.payloadField = payloadField;
+      this.expandArrays = expandArrays;
+      this.outSchema = outSchema;
+      this.mainTag = mainTag;
+      this.errTag = errTag;
+      this.errSchema = errSchema;
+    }
+
+    @Setup
+    public void setup() {
+      this.mapper = new ObjectMapper();
+    }
+
+    @ProcessElement
+    public void process(@Element Row row, MultiOutputReceiver out) {
+      try {
+        String input = rowToPayload(row, payloadField, mapper);
+        List<String> results = PayloadTransformStep.applyAllExpanding(input, steps, expandArrays);
+        for (String item : results) {
+          out.get(mainTag).output(payloadToRow(item, outSchema, mapper));
+        }
+      } catch (Exception ex) {
+        String msg = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+        String detail =
+            "{\"stage\":\""
+                + stage
+                + "\",\"reason_code\":\"PAYLOAD_TRANSFORM_FAILED\",\"message\":\""
+                + msg.replace("\"", "'")
+                + "\",\"timestamp\":\""
+                + Instant.now()
+                + "\"}";
+        out.get(errTag).output(buildErrorRow(row, errSchema, detail));
+      }
+    }
+  }
+
+  private static final class StrictValidateJsonSchemaDoFn extends DoFn<Row, Row>
+      implements Serializable {
+    private final String stage;
+    private final String schemaJson;
+    private final String payloadField;
+
+    private transient ObjectMapper mapper;
+
+    StrictValidateJsonSchemaDoFn(String stage, String schemaJson, String payloadField) {
+      this.stage = stage;
+      this.schemaJson = schemaJson;
+      this.payloadField = payloadField;
+    }
+
+    @Setup
+    public void setup() {
+      this.mapper = new ObjectMapper();
+    }
+
+    @ProcessElement
+    public void process(@Element Row row, OutputReceiver<Row> out) throws Exception {
+      String payload = rowToPayload(row, payloadField, mapper);
+      List<String> violations = JsonSchemaValidatorSupport.validate(schemaJson, payload);
+      if (!violations.isEmpty()) {
+        throw new IllegalArgumentException(
+            "Schema validation failed at " + stage + ": " + mapper.writeValueAsString(violations));
+      }
+      out.output(row);
+    }
+  }
+
+  private static final class ValidateJsonSchemaDoFn extends DoFn<Row, Row> implements Serializable {
+    private final String stage;
+    private final String schemaJson;
+    private final String payloadField;
+    private final TupleTag<Row> mainTag;
+    private final TupleTag<Row> errTag;
+    private final Schema errSchema;
+
+    private transient ObjectMapper mapper;
+
+    ValidateJsonSchemaDoFn(
+        String stage,
+        String schemaJson,
+        String payloadField,
+        TupleTag<Row> mainTag,
+        TupleTag<Row> errTag,
+        Schema errSchema) {
+      this.stage = stage;
+      this.schemaJson = schemaJson;
+      this.payloadField = payloadField;
+      this.mainTag = mainTag;
+      this.errTag = errTag;
+      this.errSchema = errSchema;
+    }
+
+    @Setup
+    public void setup() {
+      this.mapper = new ObjectMapper();
+    }
+
+    @ProcessElement
+    public void process(@Element Row row, MultiOutputReceiver out) {
+      try {
+        String payload = rowToPayload(row, payloadField, mapper);
+        List<String> violations = JsonSchemaValidatorSupport.validate(schemaJson, payload);
+        if (violations.isEmpty()) {
+          out.get(mainTag).output(row);
+          return;
+        }
+        String detail =
+            "{\"stage\":\""
+                + stage
+                + "\",\"reason_code\":\"JSON_SCHEMA_INVALID\",\"violations\":"
+                + mapper.writeValueAsString(violations)
+                + ",\"timestamp\":\""
+                + Instant.now()
+                + "\"}";
+        out.get(errTag).output(buildErrorRow(row, errSchema, detail));
+      } catch (Exception ex) {
+        out.get(errTag).output(buildErrorRow(row, errSchema, ex.getMessage()));
+      }
+    }
   }
 
   private static String firstViolation(

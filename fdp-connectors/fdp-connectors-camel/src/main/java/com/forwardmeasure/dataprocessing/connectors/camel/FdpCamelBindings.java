@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.dataprocessing.api.SecretRef;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
+import com.forwardmeasure.dataprocessing.compiler.FdpCoreBindings;
+import com.forwardmeasure.dataprocessing.compiler.PayloadTransformStep;
 import java.io.Serializable;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -84,11 +87,15 @@ public final class FdpCamelBindings {
         String uri = resolveUri(requireNonBlank(cfg, "uri", node.nodeId()), secrets, allowedSchemes);
         int maxRecords = Math.max(1, cfg.path("max_records").asInt(1000));
         long pollTimeoutMs = Math.max(50L, cfg.path("poll_timeout_ms").asLong(500L));
+        boolean expandArrays = cfg.path("expand_arrays").asBoolean(true);
+        String charsetName = resolveCharset(cfg.path("charset").asText(""), uri);
         List<PayloadTransformStep> preSteps = PayloadTransformStep.parseAndValidate(cfg.get("pre_steps"));
         List<PayloadTransformStep> postSteps = PayloadTransformStep.parseAndValidate(cfg.get("post_steps"));
         Schema schema = SchemaConverter.toBeamSchema(node.outputs().get("main").schema());
 
-        List<Row> rows = pollBounded(uri, maxRecords, pollTimeoutMs, preSteps, postSteps, schema);
+        List<Row> rows =
+            pollBounded(
+                uri, maxRecords, pollTimeoutMs, charsetName, expandArrays, preSteps, postSteps, schema);
         PCollection<Row> pc = pipeline.apply(node.beamLabel(), Create.of(rows).withRowSchema(schema));
         return Map.of("main", pc);
       }
@@ -147,26 +154,48 @@ public final class FdpCamelBindings {
       String uri,
       int maxRecords,
       long pollTimeoutMs,
+      String charsetName,
+      boolean expandArrays,
       List<PayloadTransformStep> preSteps,
       List<PayloadTransformStep> postSteps,
       Schema schema) {
     ObjectMapper mapper = new ObjectMapper();
+    Charset charset =
+        (charsetName == null || charsetName.isBlank()) ? null : Charset.forName(charsetName);
     List<Row> rows = new ArrayList<>();
     try (DefaultCamelContext ctx = new DefaultCamelContext()) {
       ctx.start();
       try (ConsumerTemplate consumer = ctx.createConsumerTemplate()) {
-        for (int i = 0; i < maxRecords; i++) {
+        while (rows.size() < maxRecords) {
           Exchange ex = consumer.receive(uri, pollTimeoutMs);
           if (ex == null) {
             break;
           }
-          String raw = ex.getIn().getBody(String.class);
+          String raw;
+          if (charset != null) {
+            byte[] bytes = ex.getIn().getBody(byte[].class);
+            raw = bytes == null ? ex.getIn().getBody(String.class) : new String(bytes, charset);
+          } else {
+            raw = ex.getIn().getBody(String.class);
+          }
           if (raw == null) {
             continue;
           }
-          String transformed = PayloadTransformStep.applyAll(raw, preSteps);
-          transformed = PayloadTransformStep.applyAll(transformed, postSteps);
-          rows.add(toRow(transformed, schema, mapper));
+          List<String> afterPre =
+              PayloadTransformStep.applyAllExpanding(raw, preSteps, expandArrays);
+          for (String item : afterPre) {
+            List<String> afterPost =
+                PayloadTransformStep.applyAllExpanding(item, postSteps, expandArrays);
+            for (String finalPayload : afterPost) {
+              if (rows.size() >= maxRecords) {
+                break;
+              }
+              rows.add(FdpCoreBindings.payloadToRow(finalPayload, schema, mapper));
+            }
+            if (rows.size() >= maxRecords) {
+              break;
+            }
+          }
         }
       }
     } catch (RuntimeException ex) {
@@ -177,32 +206,21 @@ public final class FdpCamelBindings {
     return rows;
   }
 
-  private static Row toRow(String payload, Schema schema, ObjectMapper mapper) throws Exception {
-    if (schema.getFieldCount() == 1 && "payload".equals(schema.getField(0).getName())) {
-      return Row.withSchema(schema).addValue(payload).build();
+  private static String resolveCharset(String configured, String uri) {
+    if (configured != null && !configured.isBlank()) {
+      return configured.trim();
     }
-    JsonNode json = mapper.readTree(payload);
-    Row.Builder rb = Row.withSchema(schema);
-    for (Schema.Field field : schema.getFields()) {
-      JsonNode val = json.path(field.getName());
-      if (val.isMissingNode() || val.isNull()) {
-        if ("payload".equals(field.getName())) {
-          rb.addValue(payload);
-        } else {
-          rb.addValue(field.getType().getNullable() ? null : "");
-        }
-      } else {
-        rb.addValue(
-            switch (field.getType().getTypeName()) {
-              case INT64 -> val.asLong();
-              case INT32 -> val.asInt();
-              case DOUBLE -> val.asDouble();
-              case BOOLEAN -> val.asBoolean();
-              default -> val.isTextual() ? val.asText() : val.toString();
-            });
+    int q = uri.indexOf('?');
+    if (q < 0) {
+      return "";
+    }
+    for (String pair : uri.substring(q + 1).split("&")) {
+      int eq = pair.indexOf('=');
+      if (eq > 0 && "charset".equalsIgnoreCase(pair.substring(0, eq).trim())) {
+        return pair.substring(eq + 1).trim();
       }
     }
-    return rb.build();
+    return "";
   }
 
   public static String resolveUri(
@@ -312,15 +330,7 @@ public final class FdpCamelBindings {
     }
 
     private String extractPayload(Row row) throws Exception {
-      if (payloadField != null && !payloadField.isBlank() && row.getSchema().hasField(payloadField)) {
-        Object val = row.getValue(payloadField);
-        return val == null ? "" : String.valueOf(val);
-      }
-      Map<String, Object> obj = new LinkedHashMap<>();
-      for (Schema.Field f : row.getSchema().getFields()) {
-        obj.put(f.getName(), row.getValue(f.getName()));
-      }
-      return mapper.writeValueAsString(obj);
+      return FdpCoreBindings.rowToPayload(row, payloadField, mapper);
     }
 
     @Teardown
