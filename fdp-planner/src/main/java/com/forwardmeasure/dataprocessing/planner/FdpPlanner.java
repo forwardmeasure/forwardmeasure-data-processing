@@ -17,11 +17,13 @@ import org.apache.beam.sdk.extensions.yaml.frontend.model.meta.Outcome;
 import org.apache.beam.sdk.extensions.yaml.frontend.parser.ParsedDocument;
 import org.apache.beam.sdk.extensions.yaml.frontend.parser.Source;
 import org.apache.beam.sdk.extensions.yaml.frontend.parser.YamlParser;
+import org.apache.beam.sdk.extensions.yaml.frontend.planning.BeamRunner;
 import org.apache.beam.sdk.extensions.yaml.frontend.planning.BindingCatalogue;
 import org.apache.beam.sdk.extensions.yaml.frontend.planning.BindingDescriptor;
 import org.apache.beam.sdk.extensions.yaml.frontend.planning.ExecutionPlan;
 import org.apache.beam.sdk.extensions.yaml.frontend.planning.PipelinePlanner;
 import org.apache.beam.sdk.extensions.yaml.frontend.planning.PlannedNode;
+import org.apache.beam.sdk.extensions.yaml.frontend.planning.RunnerCapabilities;
 
 /**
  * Pure-Java planner built on {@code apache-beam-yaml-java}. Validates YAML 1.2 syntax, DAG
@@ -156,6 +158,26 @@ public final class FdpPlanner {
 
     return new FdpExecutionPlan(
         spec, digest, spec.executionMode(), plan, !cepNodes.isEmpty(), cepNodes, resolvedSchemas);
+  }
+
+  /**
+   * Validates that {@code plan} is compatible with the target Apache Beam runner using {@link
+   * RunnerCapabilities#requireCompatible(BeamRunner, ExecutionPlan)}, failing fast before runtime
+   * compilation or cluster submission.
+   */
+  public static void validateRunnerCompatibility(BeamRunner runner, FdpExecutionPlan plan) {
+    try {
+      RunnerCapabilities.requireCompatible(runner, plan.beamPlan()).orThrow();
+    } catch (Outcome.BeamYamlException ex) {
+      throw new IllegalArgumentException(
+          "Pipeline '"
+              + plan.spec().name()
+              + "' is incompatible with runner "
+              + runner.runnerSimpleName()
+              + ": "
+              + ex.getMessage(),
+          ex);
+    }
   }
 
   public static void validateOuterSpec(PipelineSpec spec) {

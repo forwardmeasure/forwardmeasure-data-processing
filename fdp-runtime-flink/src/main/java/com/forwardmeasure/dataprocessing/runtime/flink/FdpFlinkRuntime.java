@@ -4,12 +4,15 @@ import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.compiler.FdpCompiler;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
+import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.beam.runners.flink.FlinkPipelineOptions;
 import org.apache.beam.runners.flink.FlinkRunner;
 import org.apache.beam.sdk.PipelineResult;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.CompiledPipeline;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
+import org.apache.beam.sdk.extensions.yaml.frontend.planning.BeamRunner;
 import org.apache.beam.sdk.options.PipelineOptionsFactory;
 
 /**
@@ -24,6 +27,9 @@ public final class FdpFlinkRuntime {
 
   public static FlinkPipelineOptions optionsFor(
       FdpExecutionPlan plan, String flinkMaster, long checkpointIntervalMs) {
+    Objects.requireNonNull(plan, "plan");
+    Objects.requireNonNull(flinkMaster, "flinkMaster");
+    FdpPlanner.validateRunnerCompatibility(BeamRunner.FLINK, plan);
     FlinkPipelineOptions opts = PipelineOptionsFactory.as(FlinkPipelineOptions.class);
     opts.setRunner(FlinkRunner.class);
     opts.setFlinkMaster(flinkMaster);

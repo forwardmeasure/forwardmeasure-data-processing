@@ -3,6 +3,7 @@ package com.forwardmeasure.dataprocessing.runtime.spark;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.compiler.FdpCompiler;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
+import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import java.util.Map;
 import java.util.Objects;
 import org.apache.beam.runners.spark.SparkPipelineOptions;
@@ -10,6 +11,7 @@ import org.apache.beam.runners.spark.SparkRunner;
 import org.apache.beam.sdk.PipelineResult;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.CompiledPipeline;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
+import org.apache.beam.sdk.extensions.yaml.frontend.planning.BeamRunner;
 import org.apache.beam.sdk.options.PipelineOptionsFactory;
 
 /**
@@ -35,6 +37,7 @@ public final class FdpSparkRuntime {
       throw new IllegalArgumentException(
           "FdpSparkRuntime does not support CEP DetectPattern nodes; use FdpFlinkRuntime");
     }
+    FdpPlanner.validateRunnerCompatibility(BeamRunner.SPARK, plan);
     SparkPipelineOptions opts = PipelineOptionsFactory.as(SparkPipelineOptions.class);
     opts.setRunner(SparkRunner.class);
     opts.setSparkMaster(sparkMaster);
