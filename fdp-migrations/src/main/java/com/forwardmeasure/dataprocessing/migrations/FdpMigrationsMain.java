@@ -69,6 +69,7 @@ public final class FdpMigrationsMain {
     PostgresRoleAndSchemaBootstrap.ensureRuntimeRole(admin, runtimeUsername, runtimePassword);
     PostgresRoleAndSchemaBootstrap.ensureSchema(admin, schema);
     try (Connection conn = admin.getConnection()) {
+      conn.setSchema(schema.schemaName());
       Database database =
           DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(conn));
       database.setDefaultSchemaName(schema.schemaName());

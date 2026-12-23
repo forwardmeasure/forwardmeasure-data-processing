@@ -51,7 +51,8 @@ services:
     framework: quarkus
     runtime: jvm
     image:
-      repository: {{ $image.repository | quote }}
+      registry: {{ regexReplaceAll "/.*$" $image.repository "" | quote }}
+      repository: {{ regexReplaceAll "^[^/]+/" $image.repository "" | quote }}
       tag: {{ $image.tag | quote }}
       digest: {{ $image.digest | quote }}
       pullPolicy: {{ .Values.imagePullPolicy }}
