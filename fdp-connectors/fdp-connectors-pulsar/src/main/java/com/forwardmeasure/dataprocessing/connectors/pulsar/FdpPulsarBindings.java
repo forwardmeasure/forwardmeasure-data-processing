@@ -1,9 +1,14 @@
 package com.forwardmeasure.dataprocessing.connectors.pulsar;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.SchemaConverter;
@@ -16,6 +21,8 @@ import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.beam.sdk.transforms.ParDo;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.Row;
+import org.apache.pulsar.client.api.AuthenticationFactory;
+import org.apache.pulsar.client.api.ClientBuilder;
 import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.Producer;
@@ -94,7 +101,11 @@ public final class FdpPulsarBindings {
         }
 
         PulsarIO.Read<PulsarMessage> read =
-            PulsarIO.read().withClientUrl(serviceUrl).withTopic(topic).withPublishTime();
+            PulsarIO.read()
+                .withClientUrl(serviceUrl)
+                .withPulsarClient(FdpPulsarBindings::buildPulsarClientUnchecked)
+                .withTopic(topic)
+                .withPublishTime();
         String adminUrl = cfg.path("admin_url").asText("");
         if (!adminUrl.isBlank()) {
           read = read.withAdminUrl(adminUrl);
@@ -162,7 +173,7 @@ public final class FdpPulsarBindings {
 
     @ProcessElement
     public void process(@Element String topic, OutputReceiver<Row> out) throws java.io.IOException {
-      try (PulsarClient client = PulsarClient.builder().serviceUrl(serviceUrl).build();
+      try (PulsarClient client = buildPulsarClient(serviceUrl);
           Reader<byte[]> reader =
               client.newReader().topic(topic).startMessageId(MessageId.earliest).create()) {
         long readCount = 0;
@@ -213,7 +224,7 @@ public final class FdpPulsarBindings {
 
     @Setup
     public void setup() throws PulsarClientException {
-      this.client = PulsarClient.builder().serviceUrl(serviceUrl).build();
+      this.client = buildPulsarClient(serviceUrl);
       this.producer = client.newProducer().topic(topic).create();
     }
 
@@ -248,5 +259,64 @@ public final class FdpPulsarBindings {
         client.close();
       }
     }
+  }
+
+  /**
+   * Builds a {@link PulsarClient} with reloadable file-mounted JWT authentication when {@code
+   * FDP_PULSAR_AUTH_TOKEN_FILE} (or inline {@code FDP_PULSAR_AUTH_TOKEN}) is set in the runner
+   * environment, plus optional TLS CA trust bundle via {@code
+   * FDP_PULSAR_TLS_TRUST_CERTS_FILE_PATH}.
+   */
+  public static PulsarClient buildPulsarClient(String serviceUrl) throws PulsarClientException {
+    return buildPulsarClient(
+        serviceUrl,
+        System.getenv("FDP_PULSAR_AUTH_TOKEN_FILE"),
+        System.getenv("FDP_PULSAR_AUTH_TOKEN"),
+        System.getenv("FDP_PULSAR_TLS_TRUST_CERTS_FILE_PATH"));
+  }
+
+  static PulsarClient buildPulsarClient(
+      String serviceUrl, String authTokenFile, String authToken, String tlsTrustCertsFilePath)
+      throws PulsarClientException {
+    ClientBuilder builder = PulsarClient.builder().serviceUrl(serviceUrl);
+    if (authTokenFile != null && !authTokenFile.isBlank()) {
+      Supplier<String> supplier = reloadableTokenSupplier(Path.of(authTokenFile.trim()));
+      try {
+        supplier.get();
+      } catch (RuntimeException unreadable) {
+        throw new PulsarClientException(
+            "Failed reading FDP Pulsar JWT token file " + authTokenFile, unreadable);
+      }
+      builder.authentication(AuthenticationFactory.token(supplier));
+    } else if (authToken != null && !authToken.isBlank()) {
+      builder.authentication(AuthenticationFactory.token(authToken.trim()));
+    }
+    if (tlsTrustCertsFilePath != null && !tlsTrustCertsFilePath.isBlank()) {
+      builder.tlsTrustCertsFilePath(tlsTrustCertsFilePath.trim());
+    }
+    return builder.build();
+  }
+
+  private static PulsarClient buildPulsarClientUnchecked(String serviceUrl) {
+    try {
+      return buildPulsarClient(serviceUrl);
+    } catch (PulsarClientException failure) {
+      throw new UncheckedIOException("Failed creating FDP PulsarClient for " + serviceUrl, failure);
+    }
+  }
+
+  static Supplier<String> reloadableTokenSupplier(Path tokenFile) {
+    return () -> {
+      try {
+        String token = Files.readString(tokenFile, StandardCharsets.UTF_8).trim();
+        if (token.isEmpty()) {
+          throw new IllegalStateException("FDP Pulsar JWT token file is empty: " + tokenFile);
+        }
+        return token;
+      } catch (IOException ioError) {
+        throw new UncheckedIOException(
+            "Unable to read FDP Pulsar JWT token file: " + tokenFile, ioError);
+      }
+    };
   }
 }

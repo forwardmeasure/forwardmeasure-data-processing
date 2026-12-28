@@ -55,6 +55,7 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
   private final String flinkVersion;
   private final String runnerServiceAccount;
   private final String pulsarServiceUrl;
+  private final String pulsarAuthSecretName;
 
   public Fabric8WorkloadApplier(
       KubernetesClient client,
@@ -68,7 +69,8 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
         "local:///opt/fdp/fdp-runner.jar",
         flinkVersion,
         runnerServiceAccount,
-        pulsarServiceUrl);
+        pulsarServiceUrl,
+        null);
   }
 
   public Fabric8WorkloadApplier(
@@ -78,6 +80,24 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
       String flinkVersion,
       String runnerServiceAccount,
       String pulsarServiceUrl) {
+    this(
+        client,
+        defaultFlinkImage,
+        defaultJarUri,
+        flinkVersion,
+        runnerServiceAccount,
+        pulsarServiceUrl,
+        null);
+  }
+
+  public Fabric8WorkloadApplier(
+      KubernetesClient client,
+      String defaultFlinkImage,
+      String defaultJarUri,
+      String flinkVersion,
+      String runnerServiceAccount,
+      String pulsarServiceUrl,
+      String pulsarAuthSecretName) {
     this.client = Objects.requireNonNull(client, "client");
     this.defaultFlinkImage = Objects.requireNonNull(defaultFlinkImage, "defaultFlinkImage");
     this.defaultJarUri = Objects.requireNonNull(defaultJarUri, "defaultJarUri");
@@ -85,6 +105,10 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
     this.runnerServiceAccount =
         Objects.requireNonNull(runnerServiceAccount, "runnerServiceAccount");
     this.pulsarServiceUrl = Objects.requireNonNull(pulsarServiceUrl, "pulsarServiceUrl");
+    this.pulsarAuthSecretName =
+        pulsarAuthSecretName == null || pulsarAuthSecretName.isBlank()
+            ? null
+            : pulsarAuthSecretName.trim();
   }
 
   @Override
@@ -207,6 +231,87 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
     String image = resolveImage(manifest);
     Map<String, String> labels = extractLabels(manifest);
     List<OwnerReference> owners = extractOwnerRefs(manifest);
+    java.util.List<io.fabric8.kubernetes.api.model.Volume> jobVolumes =
+        new java.util.ArrayList<>(
+            List.of(
+                new VolumeBuilder()
+                    .withName("plan")
+                    .withNewConfigMap()
+                    .withName(configMapName)
+                    .endConfigMap()
+                    .build(),
+                new VolumeBuilder()
+                    .withName("tmp")
+                    .withEmptyDir(new EmptyDirVolumeSource())
+                    .build()));
+    java.util.List<io.fabric8.kubernetes.api.model.VolumeMount> jobMounts =
+        new java.util.ArrayList<>(
+            List.of(
+                new VolumeMountBuilder()
+                    .withName("plan")
+                    .withMountPath("/etc/fdp/plan")
+                    .withReadOnly(true)
+                    .build(),
+                new VolumeMountBuilder().withName("tmp").withMountPath("/tmp").build()));
+    java.util.List<io.fabric8.kubernetes.api.model.EnvVar> jobEnv =
+        new java.util.ArrayList<>(
+            List.of(
+                new EnvVarBuilder()
+                    .withName("FDP_RUN_ID")
+                    .withValue(Objects.toString(manifest.get("runId"), ""))
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_EXPECTED_DIGEST")
+                    .withValue(Objects.toString(manifest.get("expectedDigest"), ""))
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_EXECUTION_MODE")
+                    .withValue(Objects.toString(manifest.get("executionMode"), "BOUNDED"))
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_DELIVERY")
+                    .withValue(Objects.toString(manifest.get("delivery"), "AT_LEAST_ONCE"))
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_PIPELINE_YAML_PATH")
+                    .withValue("/etc/fdp/plan/pipeline.yaml")
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_RESOLVED_SCHEMAS_PATH")
+                    .withValue("/etc/fdp/plan/resolved-schemas.json")
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_PULSAR_SERVICE_URL")
+                    .withValue(pulsarServiceUrl)
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_PARALLELISM")
+                    .withValue(String.valueOf(manifest.getOrDefault("parallelism", 1)))
+                    .build(),
+                new EnvVarBuilder()
+                    .withName("FDP_LOWERING_BACKEND")
+                    .withValue(String.valueOf(manifest.getOrDefault("backend", "flink")))
+                    .build()));
+    if (pulsarAuthSecretName != null) {
+      jobVolumes.add(
+          new VolumeBuilder()
+              .withName("pulsar-client")
+              .withNewSecret()
+              .withSecretName(pulsarAuthSecretName)
+              .endSecret()
+              .build());
+      jobMounts.add(
+          new VolumeMountBuilder()
+              .withName("pulsar-client")
+              .withMountPath("/var/run/secrets/pulsar")
+              .withReadOnly(true)
+              .build());
+      jobEnv.add(
+          new EnvVarBuilder()
+              .withName("FDP_PULSAR_AUTH_TOKEN_FILE")
+              .withValue("/var/run/secrets/pulsar/token")
+              .build());
+    }
     Job job =
         new JobBuilder()
             .withNewMetadata()
@@ -231,17 +336,7 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                     .withType("RuntimeDefault")
                     .endSeccompProfile()
                     .build())
-            .withVolumes(
-                new VolumeBuilder()
-                    .withName("plan")
-                    .withNewConfigMap()
-                    .withName(configMapName)
-                    .endConfigMap()
-                    .build(),
-                new VolumeBuilder()
-                    .withName("tmp")
-                    .withEmptyDir(new EmptyDirVolumeSource())
-                    .build())
+            .withVolumes(jobVolumes)
             .withContainers(
                 new ContainerBuilder()
                     .withName("fdp-runner")
@@ -254,50 +349,8 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                             .withDrop("ALL")
                             .endCapabilities()
                             .build())
-                    .withVolumeMounts(
-                        new VolumeMountBuilder()
-                            .withName("plan")
-                            .withMountPath("/etc/fdp/plan")
-                            .withReadOnly(true)
-                            .build(),
-                        new VolumeMountBuilder().withName("tmp").withMountPath("/tmp").build())
-                    .withEnv(
-                        new EnvVarBuilder()
-                            .withName("FDP_RUN_ID")
-                            .withValue(Objects.toString(manifest.get("runId"), ""))
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_EXPECTED_DIGEST")
-                            .withValue(Objects.toString(manifest.get("expectedDigest"), ""))
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_EXECUTION_MODE")
-                            .withValue(Objects.toString(manifest.get("executionMode"), "BOUNDED"))
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_DELIVERY")
-                            .withValue(Objects.toString(manifest.get("delivery"), "AT_LEAST_ONCE"))
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_PIPELINE_YAML_PATH")
-                            .withValue("/etc/fdp/plan/pipeline.yaml")
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_RESOLVED_SCHEMAS_PATH")
-                            .withValue("/etc/fdp/plan/resolved-schemas.json")
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_PULSAR_SERVICE_URL")
-                            .withValue(pulsarServiceUrl)
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_PARALLELISM")
-                            .withValue(String.valueOf(manifest.getOrDefault("parallelism", 1)))
-                            .build(),
-                        new EnvVarBuilder()
-                            .withName("FDP_LOWERING_BACKEND")
-                            .withValue(String.valueOf(manifest.getOrDefault("backend", "flink")))
-                            .build())
+                    .withVolumeMounts(jobMounts)
+                    .withEnv(jobEnv)
                     .build())
             .endSpec()
             .endTemplate()
@@ -366,6 +419,31 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                     "/etc/fdp/plan/pipeline.yaml",
                     "--resolved-schemas",
                     "/etc/fdp/plan/resolved-schemas.json")));
+    java.util.List<Map<String, Object>> flinkVolumes =
+        new java.util.ArrayList<>(
+            List.of(
+                Map.of("name", "plan", "configMap", Map.of("name", configMapName)),
+                Map.of("name", "tmp", "emptyDir", Map.of())));
+    java.util.List<Map<String, Object>> flinkMounts =
+        new java.util.ArrayList<>(
+            List.of(
+                Map.of("name", "plan", "mountPath", "/etc/fdp/plan", "readOnly", true),
+                Map.of("name", "tmp", "mountPath", "/tmp")));
+    Map<String, Object> flinkMainContainer = new LinkedHashMap<>();
+    flinkMainContainer.put("name", "flink-main-container");
+    if (pulsarAuthSecretName != null) {
+      flinkVolumes.add(
+          Map.of("name", "pulsar-client", "secret", Map.of("secretName", pulsarAuthSecretName)));
+      flinkMounts.add(
+          Map.of(
+              "name", "pulsar-client", "mountPath", "/var/run/secrets/pulsar", "readOnly", true));
+      flinkMainContainer.put(
+          "env",
+          List.of(
+              Map.of(
+                  "name", "FDP_PULSAR_AUTH_TOKEN_FILE", "value", "/var/run/secrets/pulsar/token")));
+    }
+    flinkMainContainer.put("volumeMounts", flinkMounts);
     spec.put(
         "podTemplate",
         Map.of(
@@ -374,18 +452,9 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                 "securityContext",
                 Map.of("runAsNonRoot", true, "seccompProfile", Map.of("type", "RuntimeDefault")),
                 "volumes",
-                List.of(
-                    Map.of("name", "plan", "configMap", Map.of("name", configMapName)),
-                    Map.of("name", "tmp", "emptyDir", Map.of())),
+                flinkVolumes,
                 "containers",
-                List.of(
-                    Map.of(
-                        "name",
-                        "flink-main-container",
-                        "volumeMounts",
-                        List.of(
-                            Map.of("name", "plan", "mountPath", "/etc/fdp/plan", "readOnly", true),
-                            Map.of("name", "tmp", "mountPath", "/tmp")))))));
+                List.of(flinkMainContainer))));
 
     GenericKubernetesResource resource =
         new GenericKubernetesResourceBuilder()

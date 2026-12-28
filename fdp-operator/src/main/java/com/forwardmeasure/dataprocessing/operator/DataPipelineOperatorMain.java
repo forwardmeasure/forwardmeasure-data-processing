@@ -43,6 +43,7 @@ public final class DataPipelineOperatorMain {
     String runnerSa = env("FDP_RUNNER_SERVICE_ACCOUNT", "fdp-runner");
     String pulsarUrl =
         env("FDP_PULSAR_SERVICE_URL", "pulsar://pulsar-broker.pulsar.svc.cluster.local:6650");
+    String pulsarAuthSecretName = env("FDP_PULSAR_AUTH_SECRET_NAME", "");
     Path schemaRoot = Path.of(env("FDP_ALLOWED_SCHEMA_ROOT", "/etc/fdp/schemas"));
     Path secretsDir = Path.of(env("FDP_SECRETS_DIR", "/var/run/fdp/secrets"));
     boolean enforceNsTenant = Boolean.parseBoolean(env("FDP_ENFORCE_NAMESPACE_TENANT", "true"));
@@ -61,7 +62,8 @@ public final class DataPipelineOperatorMain {
 
     KubernetesClient client = new KubernetesClientBuilder().build();
     Fabric8WorkloadApplier applier =
-        new Fabric8WorkloadApplier(client, flinkImage, jarUri, flinkVersion, runnerSa, pulsarUrl);
+        new Fabric8WorkloadApplier(
+            client, flinkImage, jarUri, flinkVersion, runnerSa, pulsarUrl, pulsarAuthSecretName);
     DataPipelineReconciler reconciler =
         new DataPipelineReconciler(new FdpPlanner(schemas), applier, enforceNsTenant);
 
