@@ -28,6 +28,12 @@ kafka:
   bootstrapServers: {{ .Values.kafka.bootstrapServers | quote }}
 
 operator:
+  {{- $pulsarAuthEnabled := dig "platform" "endpoints" "pulsar" "authEnabled" (dig "pulsar" "authEnabled" false .Values) .Values }}
+  {{- $pulsarAuthSecret := dig "platform" "endpoints" "pulsar" "authSecretName" (dig "pulsar" "authSecretName" (ternary (dig "platform" "endpoints" "pulsar" "clientSecretName" "pulsar-client" .Values) "" $pulsarAuthEnabled) .Values) .Values }}
+  {{- if $pulsarAuthSecret }}
+  env:
+    FDP_PULSAR_AUTH_SECRET_NAME: {{ $pulsarAuthSecret | quote }}
+  {{- end }}
   serviceAccount:
     annotations:
       {{- with dig "gcpServiceAccounts" "operator" "" .Values }}
