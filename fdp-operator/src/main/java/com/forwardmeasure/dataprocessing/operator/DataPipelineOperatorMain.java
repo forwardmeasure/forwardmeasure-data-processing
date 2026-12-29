@@ -42,7 +42,9 @@ public final class DataPipelineOperatorMain {
     String flinkVersion = env("FDP_FLINK_VERSION", "v2_2");
     String runnerSa = env("FDP_RUNNER_SERVICE_ACCOUNT", "fdp-runner");
     String pulsarUrl =
-        env("FDP_PULSAR_SERVICE_URL", "pulsar://pulsar-broker.pulsar.svc.cluster.local:6650");
+        env(
+            "FDP_PULSAR_SERVICE_URL",
+            "pulsar://pulsar-cluster-broker.pulsar.svc.cluster.local:6650");
     String pulsarAuthSecretName = env("FDP_PULSAR_AUTH_SECRET_NAME", "");
     Path schemaRoot = Path.of(env("FDP_ALLOWED_SCHEMA_ROOT", "/etc/fdp/schemas"));
     Path secretsDir = Path.of(env("FDP_SECRETS_DIR", "/var/run/fdp/secrets"));

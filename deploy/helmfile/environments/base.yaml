@@ -21,8 +21,8 @@ imagePullPolicy: IfNotPresent
 
 # Default messaging backbone (Pulsar). Kafka remains strictly opt-in.
 pulsar:
-  serviceUrl: pulsar://pulsar-broker.pulsar.svc.cluster.local:6650
-  adminUrl: http://pulsar-broker.pulsar.svc.cluster.local:8080
+  serviceUrl: pulsar://pulsar-cluster-broker.pulsar.svc.cluster.local:6650
+  adminUrl: http://pulsar-cluster-broker.pulsar.svc.cluster.local:8080
 
 kafka:
   enabled: false

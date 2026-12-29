@@ -1,7 +1,9 @@
 package com.forwardmeasure.dataprocessing.connectors.pulsar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,7 +29,7 @@ final class FdpPulsarAuthTest {
   }
 
   @Test
-  void buildPulsarClientFailsFastWhenTokenFileIsMissingOrEmpty(@TempDir Path tempDir)
+  void buildPulsarClientAndAdminFailFastWhenTokenFileIsMissingOrEmpty(@TempDir Path tempDir)
       throws Exception {
     Path missing = tempDir.resolve("missing");
     assertThrows(
@@ -35,6 +37,11 @@ final class FdpPulsarAuthTest {
         () ->
             FdpPulsarBindings.buildPulsarClient(
                 "pulsar://127.0.0.1:6650", missing.toString(), null, null));
+    assertThrows(
+        PulsarClientException.class,
+        () ->
+            FdpPulsarBindings.buildPulsarAdmin(
+                "http://127.0.0.1:8080", missing.toString(), null, null, null));
 
     Path empty = tempDir.resolve("empty");
     Files.writeString(empty, " \n", StandardCharsets.UTF_8);
@@ -43,5 +50,36 @@ final class FdpPulsarAuthTest {
         () ->
             FdpPulsarBindings.buildPulsarClient(
                 "pulsar://127.0.0.1:6650", empty.toString(), null, null));
+    assertThrows(
+        PulsarClientException.class,
+        () ->
+            FdpPulsarBindings.buildPulsarAdmin(
+                "http://127.0.0.1:8080", empty.toString(), null, null, null));
+  }
+
+  @Test
+  void platformTokenOnlyAttachedForPlatformBrokerHost(@TempDir Path tempDir) throws Exception {
+    String platformUrl = "pulsar://pulsar-cluster-broker.pulsar.svc.cluster.local:6650";
+    assertTrue(
+        FdpPulsarBindings.shouldAttachPlatformToken(
+            "pulsar://pulsar-cluster-broker.pulsar.svc.cluster.local:6650", platformUrl));
+    assertTrue(
+        FdpPulsarBindings.shouldAttachPlatformToken(
+            "http://pulsar-cluster-broker.pulsar.svc.cluster.local:8080", platformUrl));
+    assertFalse(
+        FdpPulsarBindings.shouldAttachPlatformToken(
+            "pulsar://untrusted.example.com:6650", platformUrl));
+    assertFalse(
+        FdpPulsarBindings.shouldAttachPlatformToken(
+            "http://untrusted.example.com:8080", platformUrl));
+
+    // Missing token file is ignored when targeting an external non-platform host because
+    // the platform fdp-runtime token is never attached to external hosts.
+    Path missing = tempDir.resolve("missing");
+    try (var admin =
+        FdpPulsarBindings.buildPulsarAdmin(
+            "http://untrusted.example.com:8080", missing.toString(), null, null, platformUrl)) {
+      assertEquals("http://untrusted.example.com:8080", admin.getServiceUrl());
+    }
   }
 }
