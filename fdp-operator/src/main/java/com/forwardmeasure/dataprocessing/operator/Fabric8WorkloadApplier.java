@@ -368,6 +368,18 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
 
   private void applyFlinkDeployment(
       String namespace, String name, String configMapName, Map<String, Object> manifest) {
+    GenericKubernetesResource resource =
+        buildFlinkDeploymentResource(namespace, name, configMapName, manifest);
+    client
+        .genericKubernetesResources(FLINK_DEPLOYMENT_CONTEXT)
+        .inNamespace(namespace)
+        .resource(resource)
+        .forceConflicts()
+        .serverSideApply();
+  }
+
+  GenericKubernetesResource buildFlinkDeploymentResource(
+      String namespace, String name, String configMapName, Map<String, Object> manifest) {
     String image = resolveImage(manifest);
     String jarUri = Objects.toString(manifest.get("jarUri"), "");
     if (jarUri.isBlank()) {
@@ -431,18 +443,21 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                 Map.of("name", "tmp", "mountPath", "/tmp")));
     Map<String, Object> flinkMainContainer = new LinkedHashMap<>();
     flinkMainContainer.put("name", "flink-main-container");
+    // Codex V1: expose FDP_PULSAR_SERVICE_URL on flink-main-container in podTemplate so both
+    // JobManager and TaskManager enforce host-scoped platform JWT attachment (fail-closed).
+    java.util.List<Map<String, Object>> flinkEnv =
+        new java.util.ArrayList<>(
+            List.of(Map.of("name", "FDP_PULSAR_SERVICE_URL", "value", pulsarServiceUrl)));
     if (pulsarAuthSecretName != null) {
       flinkVolumes.add(
           Map.of("name", "pulsar-client", "secret", Map.of("secretName", pulsarAuthSecretName)));
       flinkMounts.add(
           Map.of(
               "name", "pulsar-client", "mountPath", "/var/run/secrets/pulsar", "readOnly", true));
-      flinkMainContainer.put(
-          "env",
-          List.of(
-              Map.of(
-                  "name", "FDP_PULSAR_AUTH_TOKEN_FILE", "value", "/var/run/secrets/pulsar/token")));
+      flinkEnv.add(
+          Map.of("name", "FDP_PULSAR_AUTH_TOKEN_FILE", "value", "/var/run/secrets/pulsar/token"));
     }
+    flinkMainContainer.put("env", flinkEnv);
     flinkMainContainer.put("volumeMounts", flinkMounts);
     spec.put(
         "podTemplate",
@@ -456,25 +471,17 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                 "containers",
                 List.of(flinkMainContainer))));
 
-    GenericKubernetesResource resource =
-        new GenericKubernetesResourceBuilder()
-            .withApiVersion("flink.apache.org/v1beta1")
-            .withKind("FlinkDeployment")
-            .withNewMetadata()
-            .withName(name)
-            .withNamespace(namespace)
-            .withLabels(labels)
-            .withOwnerReferences(owners)
-            .endMetadata()
-            .withAdditionalProperties(Map.of("spec", spec))
-            .build();
-
-    client
-        .genericKubernetesResources(FLINK_DEPLOYMENT_CONTEXT)
-        .inNamespace(namespace)
-        .resource(resource)
-        .forceConflicts()
-        .serverSideApply();
+    return new GenericKubernetesResourceBuilder()
+        .withApiVersion("flink.apache.org/v1beta1")
+        .withKind("FlinkDeployment")
+        .withNewMetadata()
+        .withName(name)
+        .withNamespace(namespace)
+        .withLabels(labels)
+        .withOwnerReferences(owners)
+        .endMetadata()
+        .withAdditionalProperties(Map.of("spec", spec))
+        .build();
   }
 
   private String resolveImage(Map<String, Object> manifest) {

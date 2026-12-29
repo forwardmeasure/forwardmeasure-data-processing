@@ -359,13 +359,14 @@ public final class FdpPulsarBindings {
   }
 
   /**
-   * Attaches the platform {@code fdp-runtime} JWT only when the target URL host matches the
-   * configured platform Pulsar broker host (when {@code platformServiceUrl} is set), so a user
-   * pipeline referencing an external host cannot capture the platform token.
+   * Attaches the platform {@code fdp-runtime} JWT strictly when {@code platformServiceUrl} is
+   * configured AND the target URL host matches the configured platform Pulsar broker host. Fails
+   * closed ({@code false}) when {@code platformServiceUrl} is absent or blank so a misconfigured
+   * runner pod can never leak the platform token to an untrusted host specified in a pipeline.
    */
   static boolean shouldAttachPlatformToken(String targetUrl, String platformServiceUrl) {
     if (platformServiceUrl == null || platformServiceUrl.isBlank()) {
-      return true;
+      return false;
     }
     String targetHost = extractHost(targetUrl);
     String platformHost = extractHost(platformServiceUrl);
