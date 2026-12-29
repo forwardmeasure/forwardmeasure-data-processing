@@ -33,10 +33,7 @@ import org.apache.beam.sdk.PipelineResult;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.opensearch.testcontainers.OpenSearchContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * End-to-end 3-URL contract-driven ingestion IT against real {@code
@@ -53,13 +50,6 @@ import org.testcontainers.utility.DockerImageName;
  */
 @Testcontainers(disabledWithoutDocker = true)
 class ThreeUrlIngestionPipelineIT {
-
-  @Container
-  static final OpenSearchContainer<?> OPENSEARCH =
-      new OpenSearchContainer<>(
-              DockerImageName.parse("forwardmeasure/opensearch:3.10.1")
-                  .asCompatibleSubstituteFor("opensearchproject/opensearch"))
-          .withEnv("DISABLE_SECURITY_PLUGIN", "true");
 
   @TempDir Path tempDir;
 
@@ -131,7 +121,7 @@ class ThreeUrlIngestionPipelineIT {
         """,
         StandardCharsets.UTF_8);
 
-    String baseUrl = OPENSEARCH.getHttpHostAddress();
+    String baseUrl = SharedOpenSearch.httpHostAddress();
     String index = "fdp-party-3url-it";
     String inputSchemaUrl = inputSchema.toUri().toString();
     String outputSchemaUrl = outputSchema.toUri().toString();

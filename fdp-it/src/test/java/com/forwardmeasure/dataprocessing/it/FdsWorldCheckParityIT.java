@@ -35,10 +35,7 @@ import org.apache.beam.sdk.PipelineResult;
 import org.apache.beam.sdk.extensions.yaml.frontend.compiler.NodeBinding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.opensearch.testcontainers.OpenSearchContainer;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 /**
  * True 1:1 parity (and superiority) proof against legacy FDS's {@code
@@ -79,13 +76,6 @@ class FdsWorldCheckParityIT {
           + "wc-3\tAcme Holdings\t\tORGANIZATION\tE\t\tUNITED KINGDOM\t\t\t\t\t\t\t\t\t\t\t\n"
           + "wc-4\tMV Example Star\t\tVESSEL\tE\t\tIRAN\t\t\t\t\t\t\t\t\t\t\t\n";
 
-  @Container
-  static final OpenSearchContainer<?> OPENSEARCH =
-      new OpenSearchContainer<>(
-              DockerImageName.parse("forwardmeasure/opensearch:3.10.1")
-                  .asCompatibleSubstituteFor("opensearchproject/opensearch"))
-          .withEnv("DISABLE_SECURITY_PLUGIN", "true");
-
   @TempDir Path tempDir;
 
   @Test
@@ -107,7 +97,7 @@ class FdsWorldCheckParityIT {
     Path outputSchemaFile = schemaDir.resolve("worldcheck-opensearch-index-settings.json");
     copyResource("fixtures/worldcheck-opensearch-index-settings.json", outputSchemaFile);
 
-    String baseUrl = OPENSEARCH.getHttpHostAddress();
+    String baseUrl = SharedOpenSearch.httpHostAddress();
     String inputSchemaUrl = inputSchemaFile.toUri().toString();
     String outputSchemaUrl = outputSchemaFile.toUri().toString();
 
