@@ -67,4 +67,47 @@ final class Fabric8WorkloadApplierTest {
         ((List<Map<String, Object>>) podSpec.get("volumes"))
             .stream().anyMatch(v -> "pulsar-client".equals(v.get("name"))));
   }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void flinkDeploymentPodTemplateExportsPulsarTlsTrustCertsWhenUsingPulsarSsl() {
+    String tlsUrl = "pulsar+ssl://pulsar-cluster-broker.pulsar.svc.cluster.local:6651";
+    KubernetesClient unusedClient =
+        (KubernetesClient)
+            Proxy.newProxyInstance(
+                KubernetesClient.class.getClassLoader(),
+                new Class<?>[] {KubernetesClient.class},
+                (proxy, method, args) -> {
+                  throw new UnsupportedOperationException("No K8s API call expected: " + method);
+                });
+    Fabric8WorkloadApplier applier =
+        new Fabric8WorkloadApplier(
+            unusedClient,
+            "fdp-runner",
+            "local:///opt/fdp/runner.jar",
+            "gcr.io/example/fdp-flink:1",
+            "v1_20",
+            tlsUrl,
+            "pulsar-client");
+
+    GenericKubernetesResource resource =
+        applier.buildFlinkDeploymentResource(
+            "forwardmeasure-data-processing",
+            "fdp-stream-tls",
+            "fdp-plan-tls",
+            Map.of("runId", "run-tls", "expectedDigest", "sha256:abc", "parallelism", 2));
+
+    Map<String, Object> spec = (Map<String, Object>) resource.getAdditionalProperties().get("spec");
+    Map<String, Object> podSpec =
+        (Map<String, Object>) ((Map<String, Object>) spec.get("podTemplate")).get("spec");
+    List<Map<String, Object>> containers = (List<Map<String, Object>>) podSpec.get("containers");
+    List<Map<String, Object>> envList = (List<Map<String, Object>>) containers.get(0).get("env");
+    Map<String, String> env = new LinkedHashMap<>();
+    for (Map<String, Object> entry : envList) {
+      env.put(String.valueOf(entry.get("name")), String.valueOf(entry.get("value")));
+    }
+    assertEquals(tlsUrl, env.get("FDP_PULSAR_SERVICE_URL"));
+    assertEquals("/var/run/secrets/pulsar/token", env.get("FDP_PULSAR_AUTH_TOKEN_FILE"));
+    assertEquals("/var/run/secrets/pulsar/ca.crt", env.get("FDP_PULSAR_TLS_TRUST_CERTS_FILE_PATH"));
+  }
 }

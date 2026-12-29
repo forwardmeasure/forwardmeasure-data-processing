@@ -456,6 +456,14 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
               "name", "pulsar-client", "mountPath", "/var/run/secrets/pulsar", "readOnly", true));
       flinkEnv.add(
           Map.of("name", "FDP_PULSAR_AUTH_TOKEN_FILE", "value", "/var/run/secrets/pulsar/token"));
+      if (pulsarServiceUrl != null && pulsarServiceUrl.startsWith("pulsar+ssl://")) {
+        flinkEnv.add(
+            Map.of(
+                "name",
+                "FDP_PULSAR_TLS_TRUST_CERTS_FILE_PATH",
+                "value",
+                "/var/run/secrets/pulsar/ca.crt"));
+      }
     }
     flinkMainContainer.put("env", flinkEnv);
     flinkMainContainer.put("volumeMounts", flinkMounts);
