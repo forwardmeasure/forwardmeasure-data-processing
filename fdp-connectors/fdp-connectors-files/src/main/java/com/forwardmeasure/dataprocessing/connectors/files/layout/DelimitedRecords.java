@@ -15,8 +15,11 @@ final class DelimitedRecords {
   private static final int LF = '\n';
   private static final int CR = '\r';
 
-  /** One record's bytes, without its terminator, and the offset of its first byte. */
-  record RawRecord(long offset, byte[] bytes, boolean terminatorMissingCr) {}
+  /**
+   * One record's bytes, without its terminator, and the offset of its first byte; {@code
+   * terminated} is false for the last bytes of a file that no terminator ends.
+   */
+  record RawRecord(long offset, byte[] bytes, boolean terminatorMissingCr, boolean terminated) {}
 
   /** One field's text, and whether it was quoted. */
   record RawField(String value, boolean quoted) {}
@@ -102,7 +105,7 @@ final class DelimitedRecords {
           }
         }
       }
-      return new RawRecord(start, bytes, missingCr);
+      return new RawRecord(start, bytes, missingCr, terminated);
     }
   }
 
@@ -116,6 +119,13 @@ final class DelimitedRecords {
   }
 
   /** Splits one decoded record into fields, by the delimiter and (when set) RFC 4180 quoting. */
+  /** True when the last field is empty and unquoted: the record ended with the delimiter. */
+  static boolean endsWithEmptyField(List<RawField> fields) {
+    if (fields.size() < 2) return false;
+    RawField last = fields.get(fields.size() - 1);
+    return !last.quoted() && last.value().isEmpty();
+  }
+
   static List<RawField> split(String record, Delimited delimited) throws MalformedQuote {
     String delimiter = delimited.fieldDelimiter();
     List<RawField> fields = new ArrayList<>();

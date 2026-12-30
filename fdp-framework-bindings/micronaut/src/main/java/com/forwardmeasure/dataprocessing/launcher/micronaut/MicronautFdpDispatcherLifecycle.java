@@ -3,6 +3,7 @@ package com.forwardmeasure.dataprocessing.launcher.micronaut;
 import com.forwardmeasure.dataprocessing.launcher.PipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.launcher.ScheduledPipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.operator.Fabric8ClusterDispatchPort;
+import com.forwardmeasure.dataprocessing.planner.RunnerBackend;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import io.micronaut.context.annotation.Context;
@@ -12,6 +13,7 @@ import io.micronaut.context.event.ApplicationEventListener;
 import io.micronaut.context.event.StartupEvent;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.util.Map;
 
 /**
  * Starts the durable {@link ScheduledPipelineRunDispatcher} loop in Micronaut when {@code
@@ -26,25 +28,29 @@ public class MicronautFdpDispatcherLifecycle
   private final MicronautFdpDispatchStep step;
   private final String namespace;
   private final String runnerImage;
+  private final String sparkRunnerImage;
   private final String jarUri;
   private final Duration pollInterval;
   private final int batchSize;
 
   private KubernetesClient client;
   private ScheduledPipelineRunDispatcher scheduler;
+  private final int outcomeLogLines;
 
   public MicronautFdpDispatcherLifecycle(
       MicronautFdpDispatchStep step,
-      @Value("${fdp.dispatch.namespace:}") String namespace,
-      @Value(
-              "${fdp.dispatch.runner-image:docker.io/forwardmeasure/fdp-flink-runner:0.1.0-SNAPSHOT}")
-          String runnerImage,
-      @Value("${fdp.dispatch.jar-uri:local:///opt/fdp/fdp-runner.jar}") String jarUri,
-      @Value("${fdp.dispatch.poll-interval:PT2S}") Duration pollInterval,
-      @Value("${fdp.dispatch.batch-size:20}") int batchSize) {
+      @Value("${fdp.dispatch.namespace}") String namespace,
+      @Value("${fdp.dispatch.runner-image}") String runnerImage,
+      @Value("${fdp.dispatch.spark-runner-image}") String sparkRunnerImage,
+      @Value("${fdp.dispatch.jar-uri}") String jarUri,
+      @Value("${fdp.dispatch.poll-interval}") Duration pollInterval,
+      @Value("${fdp.dispatch.batch-size}") int batchSize,
+      @Value("${fdp.dispatch.outcome-log-lines}") int outcomeLogLines) {
+    this.outcomeLogLines = outcomeLogLines;
     this.step = step;
     this.namespace = namespace;
     this.runnerImage = runnerImage;
+    this.sparkRunnerImage = sparkRunnerImage;
     this.jarUri = jarUri;
     this.pollInterval = pollInterval;
     this.batchSize = batchSize;
@@ -54,7 +60,14 @@ public class MicronautFdpDispatcherLifecycle
   public void onApplicationEvent(StartupEvent event) {
     client = new KubernetesClientBuilder().build();
     Fabric8ClusterDispatchPort port =
-        new Fabric8ClusterDispatchPort(client, namespace, runnerImage, jarUri);
+        new Fabric8ClusterDispatchPort(
+            client,
+            namespace,
+            Map.of(
+                RunnerBackend.Family.FLINK, runnerImage,
+                RunnerBackend.Family.SPARK, sparkRunnerImage),
+            jarUri,
+            outcomeLogLines);
     PipelineRunDispatcher transactionalRunner =
         new PipelineRunDispatcher() {
           @Override

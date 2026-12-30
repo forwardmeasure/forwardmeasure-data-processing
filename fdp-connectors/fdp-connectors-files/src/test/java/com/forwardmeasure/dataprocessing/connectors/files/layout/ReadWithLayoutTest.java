@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.steps.ReaderRefusal;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -21,6 +22,7 @@ import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 import org.apache.beam.runners.direct.DirectRunner;
 import org.apache.beam.sdk.Pipeline;
+import org.apache.beam.sdk.extensions.yaml.frontend.compiler.RecordRows;
 import org.apache.beam.sdk.io.TextIO;
 import org.apache.beam.sdk.options.PipelineOptions;
 import org.apache.beam.sdk.options.PipelineOptionsFactory;
@@ -127,6 +129,58 @@ class ReadWithLayoutTest {
         result.refusedReasons);
   }
 
+  /** Synthetic, in the shape of a customer master export: repeated columns, a trailing '|'. */
+  static final String REPEATED_COLUMNS_LAYOUT =
+      """
+      apiVersion: fdp.forwardmeasure.com/v1
+      kind: SourceLayout
+      metadata: {name: synthetic-customers, version: 1}
+      encoding: {charset: UTF-8, compression: %s}
+      framing:
+        kind: delimited
+        delimited:
+          field_delimiter: "|"
+          header: first_record
+          duplicate_headers: same_value
+          trailing_delimiter: true
+          quote: none
+      identity: {fields: [ID]}
+      record:
+        type: object
+        required: [ID, FULL_NAME]
+        properties:
+          ID: {type: integer}
+          FULL_NAME: {type: string}
+          COUNTRY: {type: [string, "null"]}
+      """;
+
+  @Test
+  void repeatedColumnsMustAgreeAndATrailingDelimiterIsRequired(TestInfo test) throws Exception {
+    Path dir = dir(test);
+    Path file = dir.resolve("customers.psv");
+    write(
+        file,
+        StandardCharsets.UTF_8,
+        "ID|FULL_NAME|COUNTRY|FULL_NAME|COUNTRY|\n"
+            + "1|Jane Roe|gb|Jane Roe|gb|\n"
+            + "2|John Doe|fr|Jon Doe|fr|\n"
+            + "3|Ann Lee|de|Ann Lee|de\n"
+            + "4|Bo Chan||Bo Chan||\n"
+            + "5|Cy Ode|nl|Cy Ode|be|\n");
+    Result result = run(dir, layout(REPEATED_COLUMNS_LAYOUT, "none"), file, 1L << 20);
+    assertEquals(
+        List.of(
+            "_offset=" + offsetOf(file, "1|") + " ID=1 FULL_NAME=Jane Roe COUNTRY=gb",
+            "_offset=" + offsetOf(file, "4|") + " ID=4 FULL_NAME=Bo Chan COUNTRY=null"),
+        result.records);
+    assertEquals(
+        List.of(
+            "duplicate_column_differs field=COUNTRY",
+            "duplicate_column_differs field=FULL_NAME",
+            "no_trailing_delimiter field=null"),
+        result.refusedReasons);
+  }
+
   @Test
   void splitReadsEveryRecordExactlyOnce(TestInfo test) throws Exception {
     Path dir = dir(test);
@@ -187,6 +241,181 @@ class ReadWithLayoutTest {
   }
 
   @Test
+  void anEndOfFileMarkerAfterTheLastRecordIsFramingAndNowhereElse(TestInfo test) throws Exception {
+    Path dir = dir(test);
+    Path file = dir.resolve("sdn.csv");
+    String layout =
+        OFAC_LAYOUT.replace(
+            "null_literals: [\"-0-\"]",
+            "null_literals: [\"-0- \"]\n    end_of_file_marker: \"\\u001A\"");
+    write(
+        file,
+        StandardCharsets.US_ASCII,
+        "10,\"ACME\",-0- ,-0- \r\n" + "\u001A\r\n" + "11,\"BETA\",vessel,-0- \r\n" + "\u001A");
+    Result result = run(dir, SourceLayout.parse(layout), file, 1 << 20);
+    assertEquals(
+        List.of(
+            "_offset=0 ent_num=10 name=ACME type=null remarks=null",
+            "_offset=" + offsetOf(file, "11,") + " ent_num=11 name=BETA type=vessel remarks=null"),
+        result.records);
+    // the marker in the middle of the file, ended by a terminator, is a record and is refused
+    assertEquals(List.of("field_count_mismatch field=null"), result.refusedReasons);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            SourceLayout.parse(
+                OFAC_LAYOUT.replace("null_literals: [\"-0-\"]", "end_of_file_marker: x")));
+  }
+
+  static final String XML_LAYOUT =
+      """
+      apiVersion: fdp.forwardmeasure.com/v1
+      kind: SourceLayout
+      metadata: {name: synthetic-list-xml, version: 1}
+      encoding: {charset: UTF-8}
+      framing:
+        kind: xml
+        xml: {record_element: entry, namespace: "urn:example:list"}
+      identity: {fields: [uid]}
+      record:
+        type: object
+        required: [uid, lastName]
+        properties:
+          uid: {type: integer}
+          lastName: {type: string}
+          firstName: {type: [string, "null"]}
+          status: {type: [string, "null"], xml: {attribute: true}}
+          programs:
+            type: [array, "null"]
+            xml: {name: programList, wrapped: true}
+            items: {type: string, xml: {name: program}}
+          akas:
+            type: [array, "null"]
+            xml: {name: akaList, wrapped: true}
+            items:
+              type: object
+              additionalProperties: {type: string}
+          ids:
+            type: [array, "null"]
+            xml: {name: idList, wrapped: true}
+            items: {type: string, contentMediaType: application/json}
+          vessel:
+            type: [object, "null"]
+            xml: {name: vesselInfo}
+            additionalProperties: false
+            properties:
+              callSign: {type: [string, "null"]}
+              tonnage: {type: [integer, "null"]}
+          remark:
+            type: [array, "null"]
+            items: {type: string}
+      unknown_fields: refuse
+      """;
+
+  @Test
+  void xmlRecordsBecomeNestedRowsAndEveryRefusalHasItsPath(TestInfo test) throws Exception {
+    Path dir = dir(test);
+    Path file = dir.resolve("list.xml");
+    write(
+        file,
+        StandardCharsets.UTF_8,
+        """
+        <?xml version="1.0" standalone="yes"?>
+        <list xmlns="urn:example:list">
+          <info><count>4</count></info>
+          <entry status="active">
+            <uid>1</uid>
+            <lastName>Exämple &amp; Co</lastName>
+            <programList><program>P1</program><program>P2</program></programList>
+            <akaList>
+              <aka><category>strong</category><lastName>EXCO</lastName></aka>
+              <aka><category>weak</category><lastName><![CDATA[E&C]]></lastName></aka>
+            </akaList>
+            <idList>
+              <id><idType>Passport</idType><idNumber>P1</idNumber></id>
+              <id><idType>Gender</idType><idNumber>Male</idNumber></id>
+            </idList>
+            <vesselInfo><callSign>ABC1</callSign><tonnage>900</tonnage></vesselInfo>
+            <remark>one</remark>
+            <remark>two</remark>
+          </entry>
+          <entry><uid>2</uid><lastName>Second</lastName><firstName>A</firstName></entry>
+          <entry><uid>3</uid><lastName>Third</lastName><vesselInfo><tonnage>lots</tonnage></vesselInfo></entry>
+          <entry><uid>4</uid><lastName>Fourth</lastName><colour>blue</colour></entry>
+          <entry><uid>5</uid></entry>
+          <entry><uid>6</uid><lastName>A</lastName><lastName>B</lastName></entry>
+        </list>
+        """);
+    Result result = run(dir, SourceLayout.parse(XML_LAYOUT), file, 1 << 20);
+    assertEquals(2, result.records.size(), () -> String.valueOf(result.records));
+    String first = result.records.get(0);
+    assertTrue(first.contains(" uid=1 lastName=Exämple & Co firstName=null status=active"), first);
+    assertTrue(first.contains(" programs=[P1, P2]"), first);
+    assertTrue(
+        first.contains(" akas=[{category=strong, lastName=EXCO}, {category=weak, lastName=E&C}]"),
+        first);
+    assertTrue(
+        first.contains(
+            " ids=[{\"idType\":\"Passport\",\"idNumber\":\"P1\"},"
+                + " {\"idType\":\"Gender\",\"idNumber\":\"Male\"}]"),
+        first);
+    assertTrue(first.contains("callSign: \"ABC1\""), first);
+    assertTrue(first.contains(" remark=[one, two]"), first);
+    assertTrue(
+        result
+            .records
+            .get(1)
+            .contains(" uid=2 lastName=Second firstName=A status=null programs=null"),
+        result.records.get(1));
+    assertEquals(
+        List.of(
+            "invalid_integer field=vessel.tonnage",
+            "missing_required field=lastName",
+            "repeated_element field=lastName",
+            "unknown_element field=colour"),
+        result.refusedReasons.stream().sorted().toList());
+  }
+
+  @Test
+  void xmlLayoutsAreCheckedWhenParsed() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            SourceLayout.parse(
+                XML_LAYOUT.replace("record_element: entry", "record_element: x:entry")));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            SourceLayout.parse(
+                XML_LAYOUT.replace(
+                    "xml: {name: vesselInfo}\n      additionalProperties: false",
+                    "xml: {name: vesselInfo}")));
+    // nested fields are for XML: a delimited record stays flat
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            SourceLayout.parse(
+                OFAC_LAYOUT.replace(
+                    "remarks: {type: [string, \"null\"]}",
+                    "remarks: {type: array, items: {type: string}}")));
+    // JSON text is a string, and the only content media type
+    for (String bad :
+        List.of(
+            "{type: integer, contentMediaType: application/json}",
+            "{type: string, contentMediaType: text/csv}",
+            "{type: string, contentMediaType: application/json, pattern: x}")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              SourceLayout.parse(
+                  XML_LAYOUT.replace(
+                      "items: {type: string, contentMediaType: application/json}",
+                      "items: " + bad)),
+          bad);
+    }
+  }
+
+  @Test
   void aDifferentFileFailsTheRunBeforeAnyRecord(TestInfo test) throws Exception {
     Path dir = dir(test);
     Path file = dir.resolve("screening.tsv");
@@ -202,6 +431,24 @@ class ReadWithLayoutTest {
             .anyMatch(
                 t -> String.valueOf(t.getMessage()).contains("does not have the pinned SHA-256")),
         () -> String.valueOf(failure));
+  }
+
+  @Test
+  void aDuplicateRuleThatDropsValuesDoesNotExist() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            layout(
+                REPEATED_COLUMNS_LAYOUT.replace(
+                    "duplicate_headers: same_value", "duplicate_headers: first_wins"),
+                "none"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            layout(
+                REPEATED_COLUMNS_LAYOUT.replace(
+                    "trailing_delimiter: true", "trailing_delimiter: \"yes\""),
+                "none"));
   }
 
   @Test
@@ -257,7 +504,10 @@ class ReadWithLayoutTest {
     write(
         read.get(ReadWithLayout.REFUSED),
         dir.resolve("refused").toString(),
-        r -> r.getString("reason") + " field=" + r.getString("field"));
+        r -> {
+          ReaderRefusal refusal = RecordRows.read(r, ReaderRefusal.class);
+          return refusal.reason() + " field=" + refusal.field();
+        });
     p.run().waitUntilFinish();
     return new Result(lines(dir, "records"), lines(dir, "refused"));
   }

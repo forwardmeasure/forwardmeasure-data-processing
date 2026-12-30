@@ -1,0 +1,215 @@
+{
+ "about": "World-Check Premium classification for fdp.worldcheck@1. Categories, indicators and listing categories come from FDP's 26 Dec World-Check mapping; FollowTheMoney schemas and topics are those the platform catalogue (entity-profiles 1.5.0) gives each profile and listing category. A special-interest label with no FollowTheMoney topic is returned unresolved and kept in the entity's extensions.",
+ "person_indicators": [
+  "M",
+  "F",
+  "U",
+  "I"
+ ],
+ "entity_indicator": "E",
+ "entity_profile": "organization",
+ "categories": {
+  "ADDRESS": {
+   "listing_category": "address",
+   "profile": "location/address",
+   "topics": []
+  },
+  "AIRCRAFT": {
+   "listing_category": "aircraft",
+   "profile": "physical_asset/aircraft",
+   "topics": []
+  },
+  "BANK": {
+   "listing_category": "bank",
+   "topics": [
+    "fin.bank"
+   ]
+  },
+  "CORPORATE": {
+   "listing_category": "corporate",
+   "topics": []
+  },
+  "COUNTRY": {
+   "listing_category": "country",
+   "profile": "location/jurisdiction",
+   "topics": []
+  },
+  "CRIME - FINANCIAL": {
+   "listing_category": "financial_crime",
+   "topics": [
+    "crime.fin"
+   ]
+  },
+  "CRIME - NARCOTICS": {
+   "listing_category": "narcotic_crime",
+   "topics": [
+    "crime.traffick.drug"
+   ]
+  },
+  "CRIME - ORGANIZED": {
+   "listing_category": "organised_crime",
+   "topics": [
+    "crime"
+   ]
+  },
+  "CRIME - OTHER": {
+   "listing_category": "other_crime",
+   "topics": [
+    "crime"
+   ]
+  },
+  "CRIME - TERROR": {
+   "listing_category": "terrorism",
+   "topics": [
+    "crime.terror"
+   ]
+  },
+  "CRIME - WAR": {
+   "listing_category": "war_crime",
+   "topics": [
+    "crime.war"
+   ]
+  },
+  "DIPLOMAT": {
+   "listing_category": "diplomat",
+   "topics": [
+    "role.diplo"
+   ]
+  },
+  "EMBARGO": {
+   "listing_category": "embargo",
+   "profile": "location/jurisdiction",
+   "topics": [
+    "sanction"
+   ]
+  },
+  "EMBARGO AIRCRAFT": {
+   "listing_category": "embargo_aircraft",
+   "profile": "physical_asset/aircraft",
+   "topics": [
+    "sanction"
+   ]
+  },
+  "EMBARGO VESSEL": {
+   "listing_category": "embargo_vessel",
+   "profile": "physical_asset/vessel",
+   "topics": [
+    "sanction"
+   ]
+  },
+  "INDIVIDUAL": {
+   "listing_category": "individual",
+   "person": true,
+   "topics": []
+  },
+  "LEGAL": {
+   "listing_category": "legal",
+   "topics": []
+  },
+  "MILITARY": {
+   "listing_category": "military",
+   "topics": [
+    "mil"
+   ]
+  },
+  "ORGANISATION": {
+   "listing_category": "organisation",
+   "topics": []
+  },
+  "ORGANIZATION": {
+   "listing_category": "organisation",
+   "topics": []
+  },
+  "POLITICAL INDIVIDUAL": {
+   "listing_category": "political_individual",
+   "person": true,
+   "topics": [
+    "role.pep"
+   ]
+  },
+  "POLITICAL PARTY": {
+   "listing_category": "political_party",
+   "topics": [
+    "pol.party"
+   ]
+  },
+  "PORT": {
+   "listing_category": "port",
+   "profile": "location/port",
+   "topics": []
+  },
+  "RELIGION": {
+   "listing_category": "religion",
+   "topics": [
+    "rel"
+   ]
+  },
+  "SHELL BANK OR COMPANY": {
+   "listing_category": "shell_bank_or_company",
+   "topics": [
+    "corp.shell"
+   ]
+  },
+  "SPECIAL JURISDICTION": {
+   "listing_category": "special_jurisdiction",
+   "profile": "location/jurisdiction",
+   "topics": []
+  },
+  "TRADE UNION": {
+   "listing_category": "trade_union",
+   "topics": [
+    "pol.union"
+   ]
+  },
+  "VESSEL": {
+   "listing_category": "vessel",
+   "profile": "physical_asset/vessel",
+   "topics": []
+  },
+  "WEBSITE": {
+   "listing_category": "website",
+   "profile": "digital_identity/online_account",
+   "topics": []
+  }
+ },
+ "schemas": {
+  "person": "Person",
+  "organization": "Organization",
+  "physical_asset/aircraft": "Airplane",
+  "physical_asset/vessel": "Vessel",
+  "location/address": "Address",
+  "location/port": "Address",
+  "location/jurisdiction": "Territory",
+  "digital_identity/online_account": "UserAccount"
+ },
+ "special_interest_topics": {
+  "sanctions related": [
+   "sanction"
+  ],
+  "explicit sanctions": [
+   "sanction"
+  ],
+  "sanctions": [
+   "sanction"
+  ],
+  "terror related": [
+   "crime.terror"
+  ],
+  "terrorism": [
+   "crime.terror"
+  ],
+  "pep": [
+   "role.pep"
+  ],
+  "politically exposed person": [
+   "role.pep"
+  ],
+  "adverse media": [],
+  "adverse media - financial crime": [],
+  "adverse media - violent crime": [],
+  "adverse media - other": [],
+  "enforcement": [],
+  "regulatory enforcement": [],
+  "law enforcement": []
+ }
+}

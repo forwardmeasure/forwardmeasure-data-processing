@@ -1,0 +1,45 @@
+# OFAC SDN list, classic delimited format: SDN.CSV, one row per listed entry. Measured on OFAC's published files, 30 Dec
+# 2026: ASCII, CRLF, comma-separated, '"'-quoted, no header, no line breaks inside fields, null
+# written as the unquoted literal "-0- " (with its trailing space), and a DOS end-of-file byte
+# (0x1A) after the last record. Served from location://platform/layouts/ofac-sdn-classic-v1.yaml.
+apiVersion: fdp.forwardmeasure.com/v1
+kind: SourceLayout
+metadata:
+  name: ofac-sdn-classic
+  version: 1
+encoding:
+  charset: US-ASCII
+  compression: none
+  bom: refuse
+framing:
+  kind: delimited
+  delimited:
+    field_delimiter: ","
+    record_terminator: "\r\n"
+    header:
+      columns: [ent_num, SDN_Name, SDN_Type, Program, Title, Call_Sign, Vess_type, Tonnage, GRT, Vess_flag, Vess_owner, Remarks]
+    quote: '"'
+    multi_line_records: false
+    null_literals: ["-0- "]
+    trim: none
+    end_of_file_marker: "\u001A"
+identity:
+  fields: [ent_num]
+unknown_fields: refuse
+record:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [ent_num, SDN_Name, Program]
+  properties:
+    ent_num: {type: integer, minimum: 1}
+    SDN_Name: {type: string, minLength: 1}
+    SDN_Type: {type: [string, "null"]}
+    Program: {type: string, minLength: 1}
+    Title: {type: [string, "null"]}
+    Call_Sign: {type: [string, "null"]}
+    Vess_type: {type: [string, "null"]}
+    Tonnage: {type: [string, "null"]}
+    GRT: {type: [string, "null"]}
+    Vess_flag: {type: [string, "null"]}
+    Vess_owner: {type: [string, "null"]}
+    Remarks: {type: [string, "null"]}

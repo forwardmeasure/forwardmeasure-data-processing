@@ -1,0 +1,179 @@
+# Customer master to FollowTheMoney 4.13 entities, version 1: a representative sample of a client's
+# mapping, beside customer-master-v2.yaml. It holds no client's name and no values.
+#
+# ENTITYS_TYPE gives the kind and organization type, as the platform's customer-master contract
+# (customer-master-resolved-entity-mapping-v2.yaml, type_table) decides them. FollowTheMoney schemas
+# follow the platform catalogue: a person is a Person; a trust an Organization with legalForm trust;
+# a government or supranational organization a PublicBody; any other organization a Company when it
+# is registered (an LEI, a company registration, or a date of incorporation), otherwise an
+# Organization. A type the table does not list gives no schema, which refuses the record.
+#
+# Public identifiers ({LABEL}value) go to FollowTheMoney's properties by the contract's labels: LEI
+# leiCode; EIN, TIN, FTN taxNumber; CRN registrationNumber; AIC, CIC idNumber; PPT passportNumber
+# (persons); GIIN giiNumber (organizations). SSN values are masked in the exports, and a masked
+# value never goes into an identifier property; it stays in the extensions, as does UNK.
+dataset: customer_master
+queries:
+  - input: cm
+    where: "t.`ENTITYS_TYPE` = 'Individual'"
+    entities:
+      person:
+        schema: Person
+        keys: [ENTITYS_UNIQUE_ID]
+        key_literal: party
+        profile: {kind: person}
+        properties:
+          name: {column: ENTITYS_FULL_NAME, required: true}
+          title: {column: ENTITY_PREFIX}
+          firstName: {column: ENTITY_FIRST_NAME}
+          middleName: {column: ENTITY_MIDDLE_NAME}
+          lastName: {column: ENTITY_LAST_NAME}
+          nameSuffix: {column: ENTITY_SUFFIX}
+          alias: {column: TRADE_AS_NAME}
+          previousName: {column: FORMER_NAME}
+          birthDate: {column: DATE_OF_BIRTH_DATE_OF_INCORPORATION, date: {format: yyyyMMdd}}
+          birthPlace: {column: PLACE_OF_BIRTH}
+          citizenship: {column: COUNTRY_OF_CITIZENSHIP_INCORPORATION, country: {}}
+          nationality: {column: COUNTRY_OF_NATIONALITY, country: {}}
+          country: {sql: "countries_of(join_values(';', ARRAY[t.`ENTITY_LOCATION_1_COUNTRY`, t.`ENTITY_LOCATION_2_COUNTRY`, t.`ENTITY_LOCATION_3_COUNTRY`]), ';')", unresolved_reason: unresolved_country}
+          address: {sql: "values_of(ARRAY[join_values(', ', ARRAY[t.`ENTITY_LOCATION_1_ADDRESS_LINE_1`, t.`ENTITY_LOCATION_1_ADDRESS_LINE_2`, t.`ENTITY_LOCATION_1_CITY`, t.`ENTITY_LOCATION_1_STATE_PROVINCE`, t.`ENTITY_LOCATION_1_COUNTRY`]), join_values(', ', ARRAY[t.`ENTITY_LOCATION_2_ADDRESS_LINE_1`, t.`ENTITY_LOCATION_2_ADDRESS_LINE_2`, t.`ENTITY_LOCATION_2_CITY`, t.`ENTITY_LOCATION_2_STATE_PROVINCE`, t.`ENTITY_LOCATION_2_COUNTRY`]), join_values(', ', ARRAY[t.`ENTITY_LOCATION_3_ADDRESS_LINE_1`, t.`ENTITY_LOCATION_3_ADDRESS_LINE_2`, t.`ENTITY_LOCATION_3_CITY`, t.`ENTITY_LOCATION_3_STATE_PROVINCE`, t.`ENTITY_LOCATION_3_COUNTRY`])])"}
+          profession: {column: OCCUPATION}
+          position: {column: JOB_TITLE}
+          modifiedAt: {column: LAST_UPDATED_DATE, date: {format: yyyy-MM-dd}}
+          leiCode: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['LEI'])"}
+          taxNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['EIN', 'TIN', 'FTN'])"}
+          registrationNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['CRN'])"}
+          idNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['AIC', 'CIC'])"}
+          passportNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['PPT'])"}
+        extensions:
+          uid: {column: ENTITYS_UNIQUE_ID}
+          business_entity_record_id: {column: BUSINESS_ENTITY_RECORD_ID}
+          domain_record_id: {column: GEMS_ID}
+          entity_type: {column: ENTITYS_TYPE}
+          entity_type_code: {column: ENTITY_TYPE_CODE}
+          public_identifiers: {column: ENTITY_PUBLIC_IDENTIFIER, split: ";"}
+          primary_business_unit: {column: PRIMARY_BUSINESS_UNIT}
+          contracting_entities: {column: CONTRACTING_ENTITIES_AND_LOCATIONS}
+          servicing_entities: {column: SERVICING_ENTITIES_AND_LOCATIONS}
+          booking_entities: {column: BOOKING_ENTITIES_AND_LOCATIONS}
+          additional_business_units: {column: ADDITIONAL_BUSINESS_UNITS_AND_LOCATIONS}
+          entity_classification: {column: ENTITY_CLASSIFICATION}
+  - input: cm
+    where: "t.`ENTITYS_TYPE` IS NULL OR t.`ENTITYS_TYPE` <> 'Individual'"
+    entities:
+      party:
+        schema:
+          sql: >-
+            CASE
+            WHEN t.`ENTITYS_TYPE` = 'Trust (Corp & Ind)' THEN 'Organization'
+            WHEN t.`ENTITYS_TYPE` IN ('Government', 'Supra National Organization') THEN 'PublicBody'
+            WHEN t.`ENTITYS_TYPE` IN ('Bank', 'Charity, Religious Group and Non-Profit', 'Foundation/Endowment', 'Hedge Fund & Private Equity', 'Insurance Company', 'Investment Advisor (Regulated)', 'Investment Advisor (Unregulated)', 'Money Service Business (MSB)', 'Mutual Fund', 'Non-FI Private Company', 'Non-FI Public Company', 'Pension Plan', 'Personal Investment Vehicle (PIV)', 'Securities & Commodities (B/D)', 'Sovereign Wealth Fund (SWF)', 'Special Purpose Vehicle (SPV)', 'University/Hospital')
+              AND (COALESCE(t.`DATE_OF_BIRTH_DATE_OF_INCORPORATION`, '') <> ''
+                OR cardinality(labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['LEI', 'CRN'])) > 0)
+              THEN 'Company'
+            WHEN t.`ENTITYS_TYPE` IN ('Bank', 'Charity, Religious Group and Non-Profit', 'Foundation/Endowment', 'Hedge Fund & Private Equity', 'Insurance Company', 'Investment Advisor (Regulated)', 'Investment Advisor (Unregulated)', 'Money Service Business (MSB)', 'Mutual Fund', 'Non-FI Private Company', 'Non-FI Public Company', 'Pension Plan', 'Personal Investment Vehicle (PIV)', 'Securities & Commodities (B/D)', 'Sovereign Wealth Fund (SWF)', 'Special Purpose Vehicle (SPV)', 'University/Hospital') THEN 'Organization'
+            END
+        keys: [ENTITYS_UNIQUE_ID]
+        key_literal: party
+        profile:
+          kind:
+            sql: >-
+              CASE
+              WHEN t.`ENTITYS_TYPE` = 'Trust (Corp & Ind)' THEN 'trust'
+              WHEN t.`ENTITYS_TYPE` = 'Bank' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Charity, Religious Group and Non-Profit' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Foundation/Endowment' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Government' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Hedge Fund & Private Equity' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Insurance Company' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Investment Advisor (Regulated)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Investment Advisor (Unregulated)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Money Service Business (MSB)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Mutual Fund' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Non-FI Private Company' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Non-FI Public Company' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Pension Plan' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Personal Investment Vehicle (PIV)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Securities & Commodities (B/D)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Sovereign Wealth Fund (SWF)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Special Purpose Vehicle (SPV)' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'Supra National Organization' THEN 'organization'
+              WHEN t.`ENTITYS_TYPE` = 'University/Hospital' THEN 'organization'
+              END
+        properties:
+          name: {column: ENTITYS_FULL_NAME, required: true}
+          alias: {column: TRADE_AS_NAME}
+          previousName: {column: FORMER_NAME}
+          incorporationDate: {column: DATE_OF_BIRTH_DATE_OF_INCORPORATION, date: {format: yyyyMMdd}}
+          jurisdiction: {column: COUNTRY_OF_CITIZENSHIP_INCORPORATION, country: {}}
+          country: {sql: "countries_of(join_values(';', ARRAY[t.`ENTITY_LOCATION_1_COUNTRY`, t.`ENTITY_LOCATION_2_COUNTRY`, t.`ENTITY_LOCATION_3_COUNTRY`]), ';')", unresolved_reason: unresolved_country}
+          address: {sql: "values_of(ARRAY[join_values(', ', ARRAY[t.`ENTITY_LOCATION_1_ADDRESS_LINE_1`, t.`ENTITY_LOCATION_1_ADDRESS_LINE_2`, t.`ENTITY_LOCATION_1_CITY`, t.`ENTITY_LOCATION_1_STATE_PROVINCE`, t.`ENTITY_LOCATION_1_COUNTRY`]), join_values(', ', ARRAY[t.`ENTITY_LOCATION_2_ADDRESS_LINE_1`, t.`ENTITY_LOCATION_2_ADDRESS_LINE_2`, t.`ENTITY_LOCATION_2_CITY`, t.`ENTITY_LOCATION_2_STATE_PROVINCE`, t.`ENTITY_LOCATION_2_COUNTRY`]), join_values(', ', ARRAY[t.`ENTITY_LOCATION_3_ADDRESS_LINE_1`, t.`ENTITY_LOCATION_3_ADDRESS_LINE_2`, t.`ENTITY_LOCATION_3_CITY`, t.`ENTITY_LOCATION_3_STATE_PROVINCE`, t.`ENTITY_LOCATION_3_COUNTRY`])])"}
+          legalForm: {sql: "values_of(ARRAY[CASE WHEN t.`ENTITYS_TYPE` = 'Trust (Corp & Ind)' THEN 'trust' END])"}
+          classification:
+            sql: >-
+              values_of(ARRAY[CASE
+              WHEN t.`ENTITYS_TYPE` = 'Trust (Corp & Ind)' THEN 'trust'
+              WHEN t.`ENTITYS_TYPE` = 'Bank' THEN 'bank'
+              WHEN t.`ENTITYS_TYPE` = 'Charity, Religious Group and Non-Profit' THEN 'charity_religious_group_or_non_profit'
+              WHEN t.`ENTITYS_TYPE` = 'Foundation/Endowment' THEN 'foundation_or_endowment'
+              WHEN t.`ENTITYS_TYPE` = 'Government' THEN 'government'
+              WHEN t.`ENTITYS_TYPE` = 'Hedge Fund & Private Equity' THEN 'hedge_fund_or_private_equity'
+              WHEN t.`ENTITYS_TYPE` = 'Insurance Company' THEN 'insurance_company'
+              WHEN t.`ENTITYS_TYPE` = 'Investment Advisor (Regulated)' THEN 'regulated_investment_advisor'
+              WHEN t.`ENTITYS_TYPE` = 'Investment Advisor (Unregulated)' THEN 'unregulated_investment_advisor'
+              WHEN t.`ENTITYS_TYPE` = 'Money Service Business (MSB)' THEN 'money_service_business'
+              WHEN t.`ENTITYS_TYPE` = 'Mutual Fund' THEN 'mutual_fund'
+              WHEN t.`ENTITYS_TYPE` = 'Non-FI Private Company' THEN 'non_financial_private_company'
+              WHEN t.`ENTITYS_TYPE` = 'Non-FI Public Company' THEN 'non_financial_public_company'
+              WHEN t.`ENTITYS_TYPE` = 'Pension Plan' THEN 'pension_plan'
+              WHEN t.`ENTITYS_TYPE` = 'Personal Investment Vehicle (PIV)' THEN 'personal_investment_vehicle'
+              WHEN t.`ENTITYS_TYPE` = 'Securities & Commodities (B/D)' THEN 'broker_dealer'
+              WHEN t.`ENTITYS_TYPE` = 'Sovereign Wealth Fund (SWF)' THEN 'sovereign_wealth_fund'
+              WHEN t.`ENTITYS_TYPE` = 'Special Purpose Vehicle (SPV)' THEN 'special_purpose_vehicle'
+              WHEN t.`ENTITYS_TYPE` = 'Supra National Organization' THEN 'supranational_organization'
+              WHEN t.`ENTITYS_TYPE` = 'University/Hospital' THEN 'university_or_hospital'
+              END, t.`ENTITY_CLASSIFICATION`])
+          modifiedAt: {column: LAST_UPDATED_DATE, date: {format: yyyy-MM-dd}}
+          leiCode: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['LEI'])"}
+          taxNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['EIN', 'TIN', 'FTN'])"}
+          registrationNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['CRN'])"}
+          idNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['AIC', 'CIC'])"}
+          giiNumber: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['GIIN'])"}
+        extensions:
+          uid: {column: ENTITYS_UNIQUE_ID}
+          business_entity_record_id: {column: BUSINESS_ENTITY_RECORD_ID}
+          domain_record_id: {column: GEMS_ID}
+          entity_type: {column: ENTITYS_TYPE}
+          entity_type_code: {column: ENTITY_TYPE_CODE}
+          public_identifiers: {column: ENTITY_PUBLIC_IDENTIFIER, split: ";"}
+          primary_business_unit: {column: PRIMARY_BUSINESS_UNIT}
+          contracting_entities: {column: CONTRACTING_ENTITIES_AND_LOCATIONS}
+          servicing_entities: {column: SERVICING_ENTITIES_AND_LOCATIONS}
+          booking_entities: {column: BOOKING_ENTITIES_AND_LOCATIONS}
+          additional_business_units: {column: ADDITIONAL_BUSINESS_UNITS_AND_LOCATIONS}
+          entity_classification: {column: ENTITY_CLASSIFICATION}
+          passports: {sql: "labelled_values(t.`ENTITY_PUBLIC_IDENTIFIER`, ';', ARRAY['PPT'])"}
+          organization_type:
+            sql: >-
+              values_of(ARRAY[CASE
+              WHEN t.`ENTITYS_TYPE` = 'Trust (Corp & Ind)' THEN 'trust'
+              WHEN t.`ENTITYS_TYPE` = 'Bank' THEN 'bank'
+              WHEN t.`ENTITYS_TYPE` = 'Charity, Religious Group and Non-Profit' THEN 'charity_religious_group_or_non_profit'
+              WHEN t.`ENTITYS_TYPE` = 'Foundation/Endowment' THEN 'foundation_or_endowment'
+              WHEN t.`ENTITYS_TYPE` = 'Government' THEN 'government'
+              WHEN t.`ENTITYS_TYPE` = 'Hedge Fund & Private Equity' THEN 'hedge_fund_or_private_equity'
+              WHEN t.`ENTITYS_TYPE` = 'Insurance Company' THEN 'insurance_company'
+              WHEN t.`ENTITYS_TYPE` = 'Investment Advisor (Regulated)' THEN 'regulated_investment_advisor'
+              WHEN t.`ENTITYS_TYPE` = 'Investment Advisor (Unregulated)' THEN 'unregulated_investment_advisor'
+              WHEN t.`ENTITYS_TYPE` = 'Money Service Business (MSB)' THEN 'money_service_business'
+              WHEN t.`ENTITYS_TYPE` = 'Mutual Fund' THEN 'mutual_fund'
+              WHEN t.`ENTITYS_TYPE` = 'Non-FI Private Company' THEN 'non_financial_private_company'
+              WHEN t.`ENTITYS_TYPE` = 'Non-FI Public Company' THEN 'non_financial_public_company'
+              WHEN t.`ENTITYS_TYPE` = 'Pension Plan' THEN 'pension_plan'
+              WHEN t.`ENTITYS_TYPE` = 'Personal Investment Vehicle (PIV)' THEN 'personal_investment_vehicle'
+              WHEN t.`ENTITYS_TYPE` = 'Securities & Commodities (B/D)' THEN 'broker_dealer'
+              WHEN t.`ENTITYS_TYPE` = 'Sovereign Wealth Fund (SWF)' THEN 'sovereign_wealth_fund'
+              WHEN t.`ENTITYS_TYPE` = 'Special Purpose Vehicle (SPV)' THEN 'special_purpose_vehicle'
+              WHEN t.`ENTITYS_TYPE` = 'Supra National Organization' THEN 'supranational_organization'
+              WHEN t.`ENTITYS_TYPE` = 'University/Hospital' THEN 'university_or_hospital'
+              END])

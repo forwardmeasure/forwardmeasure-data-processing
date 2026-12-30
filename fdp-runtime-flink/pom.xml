@@ -46,6 +46,10 @@
     </dependency>
     <dependency>
       <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-connectors-sinks</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
       <artifactId>fdp-connectors-camel</artifactId>
     </dependency>
     <dependency>

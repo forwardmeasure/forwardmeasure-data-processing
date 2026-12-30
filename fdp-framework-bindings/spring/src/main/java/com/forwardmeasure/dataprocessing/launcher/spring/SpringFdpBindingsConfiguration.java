@@ -14,6 +14,7 @@ import com.forwardmeasure.dataprocessing.launcher.ScheduledPipelineRunDispatcher
 import com.forwardmeasure.dataprocessing.launcher.jpa.repository.PipelineRunRepository;
 import com.forwardmeasure.dataprocessing.operator.Fabric8ClusterDispatchPort;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import com.forwardmeasure.dataprocessing.planner.RunnerBackend;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import jakarta.inject.Singleton;
@@ -21,6 +22,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.glassfish.jersey.server.ResourceConfig;
@@ -71,8 +73,10 @@ public class SpringFdpBindingsConfiguration {
   }
 
   @Bean
-  FdpPlanner fdpPlanner(SchemaResolver schemaResolver) {
-    return new FdpPlanner(schemaResolver);
+  FdpPlanner fdpPlanner(
+      SchemaResolver schemaResolver,
+      @Value("${fdp.planner.spark-threshold-bytes:1073741824}") long sparkThresholdBytes) {
+    return new FdpPlanner(schemaResolver, sparkThresholdBytes);
   }
 
   @Bean
@@ -126,13 +130,20 @@ public class SpringFdpBindingsConfiguration {
   PipelineRunDispatcher fdpPipelineRunDispatcher(
       PipelineRunRepository runs,
       KubernetesClient client,
-      @Value("${fdp.dispatch.namespace:}") String namespace,
-      @Value(
-              "${fdp.dispatch.runner-image:docker.io/forwardmeasure/fdp-flink-runner:0.1.0-SNAPSHOT}")
-          String runnerImage,
-      @Value("${fdp.dispatch.jar-uri:local:///opt/fdp/fdp-runner.jar}") String jarUri) {
+      @Value("${fdp.dispatch.namespace}") String namespace,
+      @Value("${fdp.dispatch.runner-image}") String runnerImage,
+      @Value("${fdp.dispatch.spark-runner-image}") String sparkRunnerImage,
+      @Value("${fdp.dispatch.jar-uri}") String jarUri,
+      @Value("${fdp.dispatch.outcome-log-lines}") int outcomeLogLines) {
     Fabric8ClusterDispatchPort port =
-        new Fabric8ClusterDispatchPort(client, namespace, runnerImage, jarUri);
+        new Fabric8ClusterDispatchPort(
+            client,
+            namespace,
+            Map.of(
+                RunnerBackend.Family.FLINK, runnerImage,
+                RunnerBackend.Family.SPARK, sparkRunnerImage),
+            jarUri,
+            outcomeLogLines);
     return new PipelineRunDispatcher(runs, port);
   }
 
@@ -140,8 +151,8 @@ public class SpringFdpBindingsConfiguration {
   @ConditionalOnProperty(name = "fdp.dispatch.enabled", havingValue = "true")
   ScheduledPipelineRunDispatcher fdpDispatcher(
       PipelineRunDispatcher dispatcher,
-      @Value("${fdp.dispatch.poll-interval:PT2S}") Duration pollInterval,
-      @Value("${fdp.dispatch.batch-size:20}") int batchSize) {
+      @Value("${fdp.dispatch.poll-interval}") Duration pollInterval,
+      @Value("${fdp.dispatch.batch-size}") int batchSize) {
     return new ScheduledPipelineRunDispatcher(dispatcher, pollInterval, batchSize);
   }
 

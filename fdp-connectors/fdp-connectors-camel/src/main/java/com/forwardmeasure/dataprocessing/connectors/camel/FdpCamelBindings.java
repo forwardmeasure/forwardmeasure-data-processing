@@ -336,7 +336,13 @@ public final class FdpCamelBindings {
       throw new SecurityException(
           "Camel scheme '" + scheme + "' is forbidden; allowed schemes: " + normalized);
     }
-    if ("file".equals(scheme) && allowedFileRoot != null) {
+    if ("file".equals(scheme)) {
+      // No root means no local files at all, never every file.
+      if (allowedFileRoot == null)
+        throw new SecurityException(
+            "Camel file endpoints are refused: this run has no allowed data root"
+                + " (FDP_ALLOWED_DATA_ROOT): "
+                + rawUri);
       int q = rawUri.indexOf('?');
       String pathPart = q >= 0 ? rawUri.substring(colon + 1, q) : rawUri.substring(colon + 1);
       while (pathPart.startsWith("//")) {

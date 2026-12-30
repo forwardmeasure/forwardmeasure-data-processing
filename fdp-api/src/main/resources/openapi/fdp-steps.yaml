@@ -1,0 +1,668 @@
+openapi: 3.1.0
+info:
+  title: ForwardMeasure Data Processing step settings
+  version: 1.0.0
+  description: >-
+    The config of each FDP step in a pipeline document, and of each sink kind WriteWithConstraints
+    writes with. A pipeline's author, FDP's bindings and every service that writes a pipeline
+    (Entity Intelligence's reference-population load) read and write these, never the members by
+    name. A setting a member leaves out has the default its description gives.
+paths: {}
+components:
+  schemas:
+    LocationPin:
+      description: A document by its address and the SHA-256 of its bytes, which the reader checks.
+      type: object
+      additionalProperties: false
+      required: [uri, sha256]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.locationPin
+      properties:
+        uri:
+          description: The document's address (location://, file://, gs://, s3://).
+          type: string
+          minLength: 1
+        sha256:
+          description: The SHA-256 of the document's bytes, 64 hexadecimal digits.
+          type: string
+          pattern: "^[0-9a-fA-F]{64}$"
+    ErrorHandling:
+      description: Where a step sends the records it refuses.
+      type: object
+      additionalProperties: false
+      required: [output]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.errorHandling
+      properties:
+        output:
+          description: The step's output the refused records go to, such as refused.
+          type: string
+          minLength: 1
+    SourceInput:
+      description: >-
+        The file a ReadWithLayout step reads: its address, pinned by exactly one of a SHA-256 or
+        the whole-object checksum its object store keeps, and its size when declared.
+      type: object
+      additionalProperties: false
+      required: [uri]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.sourceInput
+      properties:
+        uri:
+          type: string
+          minLength: 1
+        sha256:
+          description: The SHA-256 of the file's bytes.
+          type: string
+          pattern: "^[0-9a-fA-F]{64}$"
+        checksum:
+          description: The object store's checksum of the whole object, crc32c:<base64> or md5:<base64>.
+          type: string
+          pattern: "^(crc32c|md5):[A-Za-z0-9+/]+={0,2}$"
+        size_bytes:
+          description: >-
+            The file's size in bytes. The planner chooses the runner from declared sizes; the
+            reader fails the run when the file's size is not this.
+          type: integer
+          format: int64
+          minimum: 0
+    ReadWithLayoutConfig:
+      description: A ReadWithLayout step's config.
+      type: object
+      additionalProperties: false
+      required: [layout, input]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.readWithLayout
+      properties:
+        layout:
+          $ref: "#/components/schemas/LocationPin"
+        input:
+          $ref: "#/components/schemas/SourceInput"
+        split_bytes:
+          description: The size of the byte ranges the file is read in, when it is split.
+          type: integer
+          format: int64
+          minimum: 1
+        error_handling:
+          $ref: "#/components/schemas/ErrorHandling"
+    EntityMappingConfig:
+      description: >-
+        An EntityMapping step's config: the layout its entities conform to, and its mapping, given
+        in the step (dataset, functions, queries), or in a mapping document the step pins
+        (mapping), as FollowTheMoney keeps mappings in files of their own. A member is given in the
+        step or in the document, not in both.
+      type: object
+      additionalProperties: false
+      required: [layout]
+      properties:
+        mapping:
+          $ref: "#/components/schemas/LocationPin"
+        dataset:
+          type: string
+          pattern: "^[a-z][a-z0-9_.-]*$"
+        layout:
+          $ref: "#/components/schemas/LocationPin"
+        functions:
+          description: The named functions the queries' SQL may call.
+          type: array
+          items:
+            type: string
+            minLength: 1
+        queries:
+          type: array
+          items:
+            $ref: "#/components/schemas/MappingQuery"
+        error_handling:
+          $ref: "#/components/schemas/ErrorHandling"
+    EntityMappingDocument:
+      description: An entity mapping document, which an EntityMapping step pins.
+      type: object
+      additionalProperties: false
+      properties:
+        dataset:
+          type: string
+          pattern: "^[a-z][a-z0-9_.-]*$"
+        functions:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        queries:
+          type: array
+          items:
+            $ref: "#/components/schemas/MappingQuery"
+    MappingQuery:
+      description: One query of a mapping, an input, which of its rows, and the entities each row makes.
+      type: object
+      additionalProperties: false
+      required: [input, entities]
+      properties:
+        input:
+          type: string
+          minLength: 1
+        where:
+          description: An SQL condition over the row.
+          type: string
+          minLength: 1
+        filters:
+          description: Per column, the value a row has to have.
+          type: object
+          default: {}
+          additionalProperties:
+            type: string
+        filters_not:
+          description: Per column, the value a row must not have.
+          type: object
+          default: {}
+          additionalProperties:
+            type: string
+        entities:
+          description: >-
+            The entity blocks, by name (lower-case letters, digits and '_'); each name once in
+            the whole mapping.
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/MappingBlock"
+    MappingBlock:
+      description: One entity block, the entity a row makes.
+      type: object
+      additionalProperties: false
+      required: [schema, keys]
+      properties:
+        schema:
+          description: The entity's FollowTheMoney schema, as text or as a value.
+          x-java-type: com.forwardmeasure.dataprocessing.api.MappingTerm
+        keys:
+          description: The columns whose values make the entity's id.
+          type: array
+          items:
+            type: string
+            minLength: 1
+        key_literal:
+          description: The text the id is made with besides the keys; the block's name when left out.
+          type: string
+          minLength: 1
+        explode:
+          $ref: "#/components/schemas/MappingExplode"
+        profile:
+          $ref: "#/components/schemas/MappingProfile"
+        properties:
+          type: object
+          default: {}
+          additionalProperties:
+            $ref: "#/components/schemas/MappingValue"
+        extensions:
+          type: object
+          default: {}
+          additionalProperties:
+            $ref: "#/components/schemas/MappingValue"
+        fragment:
+          description: >-
+            The block adds to entities another block makes, so its schema may be abstract; the
+            merged entity takes the most specific schema.
+          type: boolean
+    MappingExplode:
+      description: >-
+        One entity per value, of a column split by a separator, or of the array of text an SQL
+        expression over the row gives; as names the value.
+      type: object
+      additionalProperties: false
+      required: [as]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.mappingExplode
+      properties:
+        column:
+          type: string
+          minLength: 1
+        split:
+          type: string
+          minLength: 1
+        sql:
+          type: string
+          minLength: 1
+        as:
+          type: string
+          minLength: 1
+    MappingProfile:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          x-java-type: com.forwardmeasure.dataprocessing.api.MappingTerm
+        subtype:
+          x-java-type: com.forwardmeasure.dataprocessing.api.MappingTerm
+    MappingDate:
+      type: object
+      additionalProperties: false
+      required: [format]
+      properties:
+        format:
+          type: string
+          minLength: 1
+        split:
+          type: string
+    MappingCountry:
+      type: object
+      additionalProperties: false
+      properties:
+        split:
+          type: string
+    MappingValue:
+      description: >-
+        How a value is made, from exactly one of column, columns, literal, literals, entity and
+        sql.
+      type: object
+      additionalProperties: false
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.mappingValue
+      properties:
+        column:
+          type: string
+          minLength: 1
+        columns:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        join:
+          description: The separator the columns' values are joined with.
+          type: string
+        split:
+          description: The separator the column's value is split by.
+          type: string
+        literal:
+          type: string
+          minLength: 1
+        literals:
+          type: array
+          items:
+            type: string
+            minLength: 1
+        date:
+          $ref: "#/components/schemas/MappingDate"
+        country:
+          $ref: "#/components/schemas/MappingCountry"
+        entity:
+          description: The block whose entity the value refers to.
+          type: string
+          minLength: 1
+        keys:
+          description: The columns of this row that make the referred entity's keys.
+          type: array
+          items:
+            type: string
+            minLength: 1
+        sql:
+          type: string
+          minLength: 1
+        unresolved_reason:
+          description: The reason a refused row gives when the SQL value resolves to nothing.
+          type: string
+          minLength: 1
+        required:
+          type: boolean
+    ConformToLayoutConfig:
+      description: A ConformToLayout step's config.
+      type: object
+      additionalProperties: false
+      required: [layout]
+      properties:
+        layout:
+          $ref: "#/components/schemas/LocationPin"
+        error_handling:
+          $ref: "#/components/schemas/ErrorHandling"
+    ScreeningDocumentsConfig:
+      description: A ScreeningDocuments step's config.
+      type: object
+      additionalProperties: false
+      required: [layout]
+      properties:
+        layout:
+          $ref: "#/components/schemas/LocationPin"
+        catalogue:
+          $ref: "#/components/schemas/LocationPin"
+        extensions_only:
+          description: The screening fields taken only from the entity's extension, never from its properties.
+          type: array
+          default: []
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+        error_handling:
+          $ref: "#/components/schemas/ErrorHandling"
+    SinkTarget:
+      description: >-
+        The members of a WriteWithConstraints sink the engine reads: the sink kind, and the record
+        field that is each record's id. The kind's own members (an OpenSearchSink, ItinerisSink or
+        HttpSink, or any other installed kind's) stand beside them.
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.sinkTarget
+      properties:
+        kind:
+          type: string
+          minLength: 1
+        id:
+          description: The record field that holds each record's id; a rewrite with the same id is harmless.
+          type: string
+          minLength: 1
+    Batching:
+      description: How records are batched before a write.
+      type: object
+      additionalProperties: false
+      required: [max_records, max_bytes, max_linger]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.batching
+      properties:
+        max_records:
+          type: integer
+          format: int64
+          minimum: 1
+        max_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+        max_linger:
+          description: How long a batch waits for more records, an ISO-8601 duration greater than zero.
+          type: string
+          minLength: 1
+    Concurrency:
+      type: object
+      additionalProperties: false
+      required: [writers]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.concurrency
+      properties:
+        writers:
+          type: integer
+          format: int32
+          minimum: 1
+        in_flight_per_writer:
+          description: Batches each writer has in flight at once; 1 when left out.
+          type: integer
+          format: int32
+          minimum: 1
+    Rate:
+      type: object
+      additionalProperties: false
+      required: [records_per_second]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.rate
+      properties:
+        records_per_second:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        bytes_per_second:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+    Adaptive:
+      description: >-
+        How the rate backs off when the sink pushes back. Left out: on 429, 503 and
+        es_rejected_execution, decrease 0.5, recover_per_second 0.05, min_fraction 0.01, honouring
+        Retry-After.
+      type: object
+      additionalProperties: false
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.adaptive
+      properties:
+        "on":
+          description: >-
+            The HTTP statuses (429) and error types (es_rejected_execution) that back the rate
+            off; left out or empty, the defaults.
+          type: array
+          x-java-type: java.util.List<com.fasterxml.jackson.databind.JsonNode>
+          items:
+            type: [string, integer]
+        decrease:
+          type: number
+          format: double
+        recover_per_second:
+          type: number
+          format: double
+        min_fraction:
+          type: number
+          format: double
+        honour_retry_after:
+          type: boolean
+    Retry:
+      description: How a failed write is retried. Left out, initial PT1S, multiplier 2, max_attempts 10.
+      type: object
+      additionalProperties: false
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.retry
+      properties:
+        initial:
+          type: string
+          minLength: 1
+        multiplier:
+          type: number
+          format: double
+        max_attempts:
+          type: integer
+          format: int32
+          minimum: 1
+    FieldLimit:
+      type: object
+      additionalProperties: false
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.fieldLimit
+      properties:
+        max_length:
+          type: integer
+          format: int32
+          minimum: 1
+        max_bytes:
+          type: integer
+          format: int32
+          minimum: 1
+    Payload:
+      description: The limits on one record. Left out, a record may be as large as a batch.
+      type: object
+      additionalProperties: false
+      properties:
+        max_record_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+        field_limits:
+          description: Per field path, the limits on its value.
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/FieldLimit"
+    WriteWithConstraintsConfig:
+      description: A WriteWithConstraints step's config.
+      type: object
+      additionalProperties: false
+      required: [sink, batching, concurrency, rate]
+      properties:
+        sink:
+          description: The sink, a SinkTarget beside its kind's own members.
+          type: object
+        payload:
+          $ref: "#/components/schemas/Payload"
+        batching:
+          $ref: "#/components/schemas/Batching"
+        concurrency:
+          $ref: "#/components/schemas/Concurrency"
+        rate:
+          $ref: "#/components/schemas/Rate"
+        adaptive:
+          $ref: "#/components/schemas/Adaptive"
+        retry:
+          $ref: "#/components/schemas/Retry"
+        ordering:
+          description: none, or per_key to keep each id's writes in order; none when left out.
+          type: string
+          enum: [none, per_key]
+          x-java-enum: Ordering
+        delivery:
+          description: The only delivery there is, at_least_once_idempotent, when left out too.
+          type: string
+          enum: [at_least_once_idempotent]
+          x-java-enum: Delivery
+        error_handling:
+          $ref: "#/components/schemas/ErrorHandling"
+    OpenSearchSink:
+      description: An opensearch sink's own members.
+      type: object
+      additionalProperties: false
+      required: [url, index, request_timeout]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.openSearchSink
+      properties:
+        url:
+          description: The cluster's http or https URL.
+          type: string
+          minLength: 1
+        index:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9._-]{0,254}$"
+        write_mode:
+          description: index (the default), create, upsert or delete.
+          type: string
+          enum: [index, create, upsert, delete]
+          x-java-enum: WriteMode
+        username:
+          type: string
+          minLength: 1
+        password:
+          description: A secret:// reference; given with username.
+          type: string
+          minLength: 1
+        ca_certificate:
+          description: A secret:// reference to the CA the cluster's certificate is checked against.
+          type: string
+          minLength: 1
+        request_timeout:
+          description: How long one bulk request may take, an ISO-8601 duration greater than zero.
+          type: string
+          minLength: 1
+    ItinerisSink:
+      description: >-
+        An itineris sink's own members. It authenticates with a token, or gets and renews its own
+        with token_url, client_id and client_secret.
+      type: object
+      additionalProperties: false
+      required: [url, graph, request_timeout]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.itinerisSink
+      properties:
+        url:
+          type: string
+          minLength: 1
+        graph:
+          type: string
+          pattern: "^[a-z][a-z0-9_-]*$"
+        token:
+          type: string
+          minLength: 1
+        token_url:
+          type: string
+          minLength: 1
+        client_id:
+          type: string
+          minLength: 1
+        client_secret:
+          type: string
+          minLength: 1
+        ca_certificate:
+          type: string
+          minLength: 1
+        request_timeout:
+          type: string
+          minLength: 1
+    HttpSink:
+      description: >-
+        An http sink's own members: each batch is POSTed as one body, the records under
+        items_member beside the envelope's fixed members.
+      type: object
+      additionalProperties: false
+      required: [url, items_member, request_timeout]
+      x-java-check: com.forwardmeasure.dataprocessing.api.StepChecks.httpSink
+      properties:
+        url:
+          type: string
+          minLength: 1
+        items_member:
+          type: string
+          minLength: 1
+        envelope:
+          description: The body's fixed members.
+          type: object
+        token:
+          type: string
+          minLength: 1
+        token_url:
+          type: string
+          minLength: 1
+        client_id:
+          type: string
+          minLength: 1
+        client_secret:
+          type: string
+          minLength: 1
+        ca_certificate:
+          type: string
+          minLength: 1
+        request_timeout:
+          type: string
+          minLength: 1
+    FtmEntityRecord:
+      # The layout file is the record's one definition: EntityMapping writes, and fdp-it reads,
+      # exactly what fdp-locations/platform/layouts/ftm-entity-v1.json says.
+      $ref: "../../../../../fdp-locations/platform/layouts/ftm-entity-v1.json"
+    ScreeningDocumentRecord:
+      # The layout file is the record's one definition: ScreeningDocuments writes exactly what
+      # fdp-locations/platform/layouts/screening-document-v2.json says.
+      $ref: "../../../../../fdp-locations/platform/layouts/screening-document-v2.json"
+    StepRefusal:
+      type: object
+      description: >-
+        A record a transformation step refused (Refusals): the whole input record as lossless
+        JSON, the reason code, where in the record the problem is, and a sentence saying what it
+        is.
+      additionalProperties: false
+      required: [failed_record, reason, detail]
+      properties:
+        failed_record: {type: string}
+        reason: {type: string}
+        field: {type: [string, "null"]}
+        detail: {type: string}
+    ReaderRefusal:
+      type: object
+      description: >-
+        A record ReadWithLayout could not read as its layout says: the source and the record's
+        position in it, the reason code, where the problem is, what it is, and the record as read.
+      additionalProperties: false
+      required: [source, offset, reason, detail, raw]
+      properties:
+        source: {type: string}
+        offset: {type: integer, format: int64}
+        reason: {type: string}
+        field: {type: [string, "null"]}
+        detail: {type: string}
+        raw: {type: string}
+    SinkRejection:
+      type: object
+      description: >-
+        A record a sink did not write (SinkErrors): the sink step and its kind, the reason code,
+        the record's id, where the problem is, what it is, the document as it was sent, and the
+        attempts made.
+      additionalProperties: false
+      required: [sink, sink_kind, reason, attempts]
+      properties:
+        sink: {type: string}
+        sink_kind: {type: string}
+        reason: {type: string}
+        record_id: {type: [string, "null"]}
+        field: {type: [string, "null"]}
+        detail: {type: [string, "null"]}
+        document: {type: [string, "null"]}
+        attempts: {type: integer, format: int32}
+    RefusedRecordRow:
+      type: object
+      description: >-
+        One refused record as RefusedRecords writes it for the service that keeps refused
+        records: its key, the step that refused it, the reason code, where the problem is, what it
+        is, and the record as written by its source.
+      additionalProperties: false
+      required: [record_key, step, reason_code, detail, raw_format, raw_text]
+      properties:
+        record_key: {type: string}
+        step: {type: string}
+        reason_code: {type: string}
+        field: {type: [string, "null"]}
+        detail: {type: string}
+        raw_format: {type: string}
+        raw_text: {type: string}

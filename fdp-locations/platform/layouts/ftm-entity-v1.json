@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://forwardmeasure.com/fdp/layouts/ftm-entity-v1.json",
+  "title": "FollowTheMoney entity, as FDP writes it",
+  "description": "Every entity FDP produces, in OpenSearch and in the graph, is a FollowTheMoney 4.13 entity (id, schema, properties), with FDP's own fields beside it. Whether the schema and its properties exist in FollowTheMoney is checked by the entity mapping against the pinned model, not by this layout.",
+  "type": "object",
+  "required": ["id", "schema", "properties", "datasets", "profile", "source_data"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The entity id: hex SHA-256 of the dataset, the key literal and the key values.",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "schema": {
+      "type": "string",
+      "description": "The FollowTheMoney schema, such as Person, Company or Ownership.",
+      "pattern": "^[A-Z][A-Za-z]+$"
+    },
+    "properties": {
+      "type": "object",
+      "description": "FollowTheMoney property name to its values, every value as text in FollowTheMoney's standard form. Duplicates are kept.",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}}
+    },
+    "datasets": {
+      "type": "array",
+      "description": "The datasets the entity's fragments came from.",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "profile": {
+      "type": "object",
+      "description": "The entity's kind and subtype in the platform's entity catalogue.",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"type": "string", "minLength": 1},
+        "subtype": {"type": ["string", "null"]}
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Catalogue facts FollowTheMoney has no property for, by fact name.",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}}
+    },
+    "issues": {
+      "type": "array",
+      "description": "Values that could not be converted, kept with their reason; never dropped.",
+      "items": {
+        "type": "object",
+        "required": ["reason", "value"],
+        "additionalProperties": false,
+        "properties": {
+          "property": {"type": ["string", "null"]},
+          "reason": {"type": "string", "minLength": 1},
+          "value": {"type": "string"}
+        }
+      }
+    },
+    "source_data": {
+      "type": "array",
+      "description": "Each source row the entity came from, as lossless JSON.",
+      "minItems": 1,
+      "items": {"type": "string"}
+    }
+  }
+}

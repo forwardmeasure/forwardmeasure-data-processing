@@ -1,5 +1,7 @@
 package com.forwardmeasure.dataprocessing.connectors.files.layout;
 
+import com.forwardmeasure.dataprocessing.api.RecordOrigin;
+import com.forwardmeasure.dataprocessing.api.steps.ReaderRefusal;
 import com.forwardmeasure.dataprocessing.connectors.files.layout.DelimitedRecords.MalformedQuote;
 import com.forwardmeasure.dataprocessing.connectors.files.layout.DelimitedRecords.RawField;
 import com.forwardmeasure.dataprocessing.connectors.files.layout.DelimitedRecords.RawRecord;
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import org.apache.beam.sdk.coders.SerializableCoder;
+import org.apache.beam.sdk.extensions.yaml.frontend.compiler.RecordRows;
 import org.apache.beam.sdk.io.FileSystems;
 import org.apache.beam.sdk.io.fs.ResourceId;
 import org.apache.beam.sdk.io.range.OffsetRange;
@@ -56,8 +59,8 @@ import org.apache.beam.sdk.values.TupleTagList;
  * Reads a file as typed rows by its {@link SourceLayout}.
  *
  * <ul>
- *   <li><b>Pinned.</b> The file's SHA-256 is checked before any record is read; a different file
- *       fails the run, and no record of it is emitted.
+ *   <li><b>Pinned.</b> The file's SHA-256, and its size when the step declares one, are checked
+ *       before any record is read; a different file fails the run, and no record of it is emitted.
  *   <li><b>Parallel.</b> An uncompressed file without multi-line records is split into byte ranges.
  *       Each range reads the records that start inside it, realigned to the byte after a line feed,
  *       as Beam's own text source does. A compressed file, or one whose quoted fields may hold line
@@ -77,35 +80,36 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
   public static final TupleTag<Row> RECORDS = new TupleTag<>("main") {};
   public static final TupleTag<Row> REFUSED = new TupleTag<>("refused") {};
 
-  public static final String SOURCE_FIELD = "_source";
-  public static final String OFFSET_FIELD = "_offset";
+  public static final String SOURCE_FIELD = RecordOrigin.SOURCE;
+  public static final String OFFSET_FIELD = RecordOrigin.OFFSET;
 
   /** The refused output: one row per record that could not be read as the layout says. */
-  public static final Schema REFUSED_SCHEMA =
-      Schema.builder()
-          .addStringField("source")
-          .addInt64Field("offset")
-          .addStringField("reason")
-          .addNullableField("field", FieldType.STRING)
-          .addStringField("detail")
-          .addStringField("raw")
-          .build();
+  public static final Schema REFUSED_SCHEMA = RecordRows.schema(ReaderRefusal.class);
 
   /** Default byte range per reader: 64 MiB. */
   public static final long DEFAULT_SPLIT_BYTES = 64L << 20;
 
   private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
+  /** No declared size: only the SHA-256 pins the file. */
+  static final long SIZE_NOT_DECLARED = -1;
+
   private final SourceLayout layout;
   private final String input;
-  private final String sha256;
-  private final long splitBytes;
 
-  private ReadWithLayout(SourceLayout layout, String input, String sha256, long splitBytes) {
+  /** The pinned checksum: {@code sha256:<hex>}, {@code crc32c:<base64>} or {@code md5:<base64>}. */
+  private final String checksum;
+
+  private final long splitBytes;
+  private final long sizeBytes;
+
+  private ReadWithLayout(
+      SourceLayout layout, String input, String checksum, long splitBytes, long sizeBytes) {
     this.layout = layout;
     this.input = input;
-    this.sha256 = sha256 == null ? null : sha256.toLowerCase(Locale.ROOT);
+    this.checksum = checksum;
     this.splitBytes = splitBytes;
+    this.sizeBytes = sizeBytes;
   }
 
   /**
@@ -116,38 +120,106 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
     if (sha256 == null || !sha256.matches("(?i)[0-9a-f]{64}")) {
       throw new IllegalArgumentException("input sha256 must be 64 hexadecimal digits");
     }
-    return new ReadWithLayout(layout, input, sha256, DEFAULT_SPLIT_BYTES);
+    return new ReadWithLayout(
+        layout,
+        input,
+        "sha256:" + sha256.toLowerCase(Locale.ROOT),
+        DEFAULT_SPLIT_BYTES,
+        SIZE_NOT_DECLARED);
+  }
+
+  private static final java.util.regex.Pattern OBJECT_STORE_CHECKSUM =
+      java.util.regex.Pattern.compile("^(crc32c|md5):[A-Za-z0-9+/]+={0,2}$");
+
+  /** Whether {@code checksum} is {@code crc32c:<base64>} or {@code md5:<base64>}. */
+  public static boolean isObjectStoreChecksum(String checksum) {
+    return checksum != null && OBJECT_STORE_CHECKSUM.matcher(checksum).matches();
+  }
+
+  /**
+   * Reads {@code input} pinned by the whole-object checksum its object store keeps ({@code
+   * crc32c:<base64>}, as GCS gives it, or {@code md5:<base64>}), so a caller that pinned the object
+   * at the store need not read it to pin it. The file is verified against it as against a SHA-256.
+   */
+  public static ReadWithLayout ofChecksum(SourceLayout layout, String input, String checksum) {
+    if (!isObjectStoreChecksum(checksum)) {
+      throw new IllegalArgumentException(
+          "input checksum must be crc32c:<base64> or md5:<base64>; it is " + checksum);
+    }
+    return new ReadWithLayout(layout, input, checksum, DEFAULT_SPLIT_BYTES, SIZE_NOT_DECLARED);
   }
 
   /** Sets the byte range each parallel reader starts with. */
   public ReadWithLayout withSplitBytes(long bytes) {
     if (bytes < 1) throw new IllegalArgumentException("split bytes must be positive");
-    return new ReadWithLayout(layout, input, sha256, bytes);
+    return new ReadWithLayout(layout, input, checksum, bytes, sizeBytes);
+  }
+
+  /**
+   * Pins the file's size as well as its SHA-256: a file of any other size fails the run before any
+   * record is read, as a different digest does. The planner chooses the runner from declared sizes,
+   * so a size the file does not have is refused rather than trusted.
+   */
+  public ReadWithLayout withSizeBytes(long bytes) {
+    if (bytes < 0) throw new IllegalArgumentException("input size_bytes must be 0 or more");
+    return new ReadWithLayout(layout, input, checksum, splitBytes, bytes);
   }
 
   /** The schema of the typed rows this read produces. */
   public Schema recordSchema() {
-    return Columns.resolve(layout, input).outputSchema;
+    return outputSchema(layout);
+  }
+
+  /**
+   * The schema of the typed rows a layout produces, known without reading any file: the record's
+   * fields in order, the {@code unknown_fields.keep_in} map when the layout keeps unknown columns,
+   * then {@value #SOURCE_FIELD} and {@value #OFFSET_FIELD}.
+   */
+  public static Schema outputSchema(SourceLayout layout) {
+    RecordSchema record = layout.record();
+    if (record.has(SOURCE_FIELD) || record.has(OFFSET_FIELD)) {
+      throw new IllegalArgumentException(
+          "Record fields '"
+              + SOURCE_FIELD
+              + "' and '"
+              + OFFSET_FIELD
+              + "' are reserved for the record's origin");
+    }
+    Schema.Builder schema = Schema.builder();
+    for (Schema.Field f : record.beamSchema().getFields()) schema.addField(f);
+    UnknownFields unknown = layout.unknownFields();
+    if (unknown.policy() == UnknownFields.Policy.KEEP_IN) {
+      schema.addField(
+          unknown.keepIn(), FieldType.map(FieldType.STRING, FieldType.STRING.withNullable(true)));
+    }
+    return schema.addStringField(SOURCE_FIELD).addInt64Field(OFFSET_FIELD).build();
   }
 
   @Override
   public PCollectionTuple expand(PBegin begin) {
-    Columns columns = Columns.resolve(layout, input);
-    Converter converter = new Converter(layout, columns);
     PCollection<InputFile> verified =
         begin
             .apply(
                 "Input",
-                Create.of(new InputFile(input, sha256, -1))
+                Create.of(new InputFile(input, checksum, sizeBytes, -1))
                     .withCoder(SerializableCoder.of(InputFile.class)))
             .apply("VerifyDigest", ParDo.of(new VerifyDigestFn()))
             .setCoder(SerializableCoder.of(InputFile.class));
-    DoFn<InputFile, Row> reader =
-        layout.splittable() ? new ReadRangesFn(converter, splitBytes) : new ReadWholeFn(converter);
+    Schema outputSchema = outputSchema(layout);
+    DoFn<InputFile, Row> reader;
+    if (layout.xml() != null) {
+      reader = new XmlRecords.ReadXmlFn(layout);
+    } else {
+      Converter converter = new Converter(layout, Columns.resolve(layout, input));
+      reader =
+          layout.splittable()
+              ? new ReadRangesFn(converter, splitBytes)
+              : new ReadWholeFn(converter);
+    }
     PCollectionTuple read =
         verified.apply(
             "ReadRecords", ParDo.of(reader).withOutputTags(RECORDS, TupleTagList.of(REFUSED)));
-    PCollection<Row> records = read.get(RECORDS).setRowSchema(columns.outputSchema);
+    PCollection<Row> records = read.get(RECORDS).setRowSchema(outputSchema);
     PCollection<Row> refused = read.get(REFUSED).setRowSchema(REFUSED_SCHEMA);
     if (!layout.splittable()) {
       records = records.apply("Redistribute", Redistribute.arbitrarily());
@@ -158,15 +230,27 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
 
   // ------------------------------------------------------------------ file and digest
 
-  /** The input file: its address, its expected SHA-256, and its size once verified. */
-  record InputFile(String spec, String sha256, long size) implements Serializable {}
+  /**
+   * The input file: its address, its pinned checksum ({@code <algorithm>:<value>}), its declared
+   * size ({@link #SIZE_NOT_DECLARED} when none is), and its size once verified.
+   */
+  record InputFile(String spec, String checksum, long declaredSize, long size)
+      implements Serializable {}
 
   static final class VerifyDigestFn extends DoFn<InputFile, InputFile> {
     private static final long serialVersionUID = 1L;
 
     @ProcessElement
     public void process(@Element InputFile file, OutputReceiver<InputFile> out) throws IOException {
-      MessageDigest digest = sha256Digest();
+      String algorithm = file.checksum().substring(0, file.checksum().indexOf(':'));
+      String expected = file.checksum().substring(algorithm.length() + 1);
+      MessageDigest digest =
+          switch (algorithm) {
+            case "sha256" -> sha256Digest();
+            case "md5" -> md5Digest();
+            default -> null;
+          };
+      java.util.zip.CRC32C crc = "crc32c".equals(algorithm) ? new java.util.zip.CRC32C() : null;
       long size = 0;
       try (ReadableByteChannel channel = open(file.spec())) {
         ByteBuffer buffer = ByteBuffer.allocate(1 << 20);
@@ -174,23 +258,54 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
         while ((n = channel.read(buffer)) != -1) {
           if (n == 0) continue;
           buffer.flip();
-          digest.update(buffer);
+          if (crc != null) crc.update(buffer);
+          else digest.update(buffer);
           buffer.clear();
           size += n;
         }
       }
-      String actual = HexFormat.of().formatHex(digest.digest());
-      if (!actual.equals(file.sha256())) {
+      String actual =
+          switch (algorithm) {
+            case "sha256" -> HexFormat.of().formatHex(digest.digest());
+            case "md5" -> java.util.Base64.getEncoder().encodeToString(digest.digest());
+            default ->
+                java.util.Base64.getEncoder()
+                    .encodeToString(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+          };
+      List<String> differences = new ArrayList<>();
+      if (file.declaredSize() != SIZE_NOT_DECLARED && size != file.declaredSize()) {
+        differences.add(
+            "the declared size: expected "
+                + file.declaredSize()
+                + " bytes (config.input.size_bytes), found "
+                + size);
+      }
+      if (!actual.equals(expected)) {
+        differences.add(
+            "the pinned "
+                + ("sha256".equals(algorithm) ? "SHA-256" : algorithm + " checksum")
+                + ": expected "
+                + expected
+                + ", found "
+                + actual);
+      }
+      if (!differences.isEmpty()) {
         throw new IllegalStateException(
             "Source "
                 + file.spec()
-                + " does not have the pinned SHA-256: expected "
-                + file.sha256()
-                + ", found "
-                + actual
+                + " does not have "
+                + String.join(", nor ", differences)
                 + ". No record of it was read.");
       }
-      out.output(new InputFile(file.spec(), file.sha256(), size));
+      out.output(new InputFile(file.spec(), file.checksum(), file.declaredSize(), size));
+    }
+  }
+
+  private static MessageDigest md5Digest() {
+    try {
+      return MessageDigest.getInstance("MD5");
+    } catch (NoSuchAlgorithmException ex) {
+      throw new IllegalStateException("MD5 is not available", ex);
     }
   }
 
@@ -321,17 +436,32 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
     final int[] unknownColumn;
     final Schema outputSchema;
 
+    /**
+     * For {@code duplicate_headers: same_value}: each repeated column, the first column of its
+     * name, and the name. A record whose two columns differ is refused.
+     */
+    final int[] repeatedColumn;
+
+    final int[] firstColumn;
+    final List<String> repeatedNames;
+
     private Columns(
         int count,
         int[] propertyColumn,
         List<String> unknownNames,
         int[] unknownColumn,
-        Schema outputSchema) {
+        Schema outputSchema,
+        int[] repeatedColumn,
+        int[] firstColumn,
+        List<String> repeatedNames) {
       this.count = count;
       this.propertyColumn = propertyColumn;
       this.unknownNames = unknownNames;
       this.unknownColumn = unknownColumn;
       this.outputSchema = outputSchema;
+      this.repeatedColumn = repeatedColumn;
+      this.firstColumn = firstColumn;
+      this.repeatedNames = repeatedNames;
     }
 
     static Columns resolve(SourceLayout layout, String input) {
@@ -339,16 +469,26 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
       List<Integer> kept = new ArrayList<>();
       List<String> keptNames = new ArrayList<>();
       Map<String, Integer> occurrences = new HashMap<>();
+      Map<String, Integer> firstOf = new HashMap<>();
+      List<Integer> repeated = new ArrayList<>();
+      List<Integer> repeatedFirst = new ArrayList<>();
+      List<String> repeatedNames = new ArrayList<>();
       for (int i = 0; i < names.size(); i++) {
         String name = names.get(i);
         int seen = occurrences.merge(name, 1, Integer::sum);
+        firstOf.putIfAbsent(name, i);
         if (seen > 1) {
           DuplicateHeaders rule = layout.delimited().duplicateHeaders();
           if (rule == DuplicateHeaders.REFUSE) {
             throw new IllegalArgumentException(
                 "Column '" + name + "' appears more than once in " + input);
           }
-          if (rule == DuplicateHeaders.FIRST_WINS) continue;
+          if (rule == DuplicateHeaders.SAME_VALUE) {
+            repeated.add(i);
+            repeatedFirst.add(firstOf.get(name));
+            repeatedNames.add(name);
+            continue;
+          }
           name = name + "_" + seen;
         }
         kept.add(i);
@@ -389,30 +529,20 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
                 + " has columns the layout does not name, and unknown_fields is 'refuse': "
                 + unknownNames);
       }
-      Schema.Builder schema = Schema.builder();
-      for (Schema.Field f : record.beamSchema().getFields()) schema.addField(f);
-      if (unknown.policy() == UnknownFields.Policy.KEEP_IN) {
-        schema.addField(
-            unknown.keepIn(), FieldType.map(FieldType.STRING, FieldType.STRING.withNullable(true)));
-      } else {
+      if (unknown.policy() != UnknownFields.Policy.KEEP_IN) {
         unknownNames.clear();
         unknownColumns.clear();
       }
-      if (record.has(SOURCE_FIELD) || record.has(OFFSET_FIELD)) {
-        throw new IllegalArgumentException(
-            "Record fields '"
-                + SOURCE_FIELD
-                + "' and '"
-                + OFFSET_FIELD
-                + "' are reserved for the record's origin");
-      }
-      schema.addStringField(SOURCE_FIELD).addInt64Field(OFFSET_FIELD);
+      Schema schema = outputSchema(layout);
       return new Columns(
           names.size(),
           propertyColumn,
           List.copyOf(unknownNames),
           unknownColumns.stream().mapToInt(Integer::intValue).toArray(),
-          schema.build());
+          schema,
+          repeated.stream().mapToInt(Integer::intValue).toArray(),
+          repeatedFirst.stream().mapToInt(Integer::intValue).toArray(),
+          List.copyOf(repeatedNames));
     }
 
     private static List<String> headerNames(SourceLayout layout, String input) {
@@ -435,9 +565,17 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
             bytes = java.util.Arrays.copyOfRange(bytes, 3, bytes.length);
         }
         String text = strictDecoder(layout).decode(ByteBuffer.wrap(bytes)).toString();
+        List<RawField> fields = DelimitedRecords.split(text, d);
+        if (d.trailingDelimiter()) {
+          if (!DelimitedRecords.endsWithEmptyField(fields))
+            throw new IllegalArgumentException(
+                "The header of "
+                    + input
+                    + " does not end with the field delimiter, and trailing_delimiter is true");
+          fields = fields.subList(0, fields.size() - 1);
+        }
         List<String> names = new ArrayList<>();
-        for (RawField f : DelimitedRecords.split(text, d))
-          names.add(DelimitedRecords.trim(f.value(), d.trim()));
+        for (RawField f : fields) names.add(DelimitedRecords.trim(f.value(), d.trim()));
         return names;
       } catch (IOException ex) {
         throw new IllegalArgumentException(
@@ -495,6 +633,10 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
 
     void handle(String source, RawRecord record, DoFn.MultiOutputReceiver out) {
       byte[] bytes = record.bytes();
+      Byte marker = layout.delimited().endOfFileMarker();
+      if (!record.terminated() && marker != null && bytes.length == 1 && bytes[0] == marker) {
+        return; // the file's end-of-file marker, after its last record: framing, not a record
+      }
       boolean first = record.offset() == 0;
       if (first && layout.delimited().header() == HeaderKind.FIRST_RECORD) return; // the header
       if (first && startsWithBom(bytes, layout)) {
@@ -557,6 +699,20 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
         refuse(out, source, record.offset(), "malformed_quote", null, ex.getMessage(), text);
         return;
       }
+      if (layout.delimited().trailingDelimiter()) {
+        if (!DelimitedRecords.endsWithEmptyField(fields)) {
+          refuse(
+              out,
+              source,
+              record.offset(),
+              "no_trailing_delimiter",
+              null,
+              "the record does not end with the field delimiter, and trailing_delimiter is true",
+              text);
+          return;
+        }
+        fields = fields.subList(0, fields.size() - 1);
+      }
       if (fields.size() != columns.count) {
         refuse(
             out,
@@ -567,6 +723,27 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
             "expected " + columns.count + " fields, found " + fields.size(),
             text);
         return;
+      }
+      for (int r = 0; r < columns.repeatedColumn.length; r++) {
+        String once = value(fields.get(columns.firstColumn[r]));
+        String again = value(fields.get(columns.repeatedColumn[r]));
+        if (!java.util.Objects.equals(once, again)) {
+          refuse(
+              out,
+              source,
+              record.offset(),
+              "duplicate_column_differs",
+              columns.repeatedNames.get(r),
+              "column '"
+                  + columns.repeatedNames.get(r)
+                  + "' appears more than once, and its values differ (columns "
+                  + (columns.firstColumn[r] + 1)
+                  + " and "
+                  + (columns.repeatedColumn[r] + 1)
+                  + ")",
+              text);
+          return;
+        }
       }
       RecordSchema schema = layout.record();
       Row.Builder row = Row.withSchema(columns.outputSchema);
@@ -613,10 +790,7 @@ public final class ReadWithLayout extends PTransform<PBegin, PCollectionTuple> {
         String detail,
         String raw) {
       out.get(REFUSED)
-          .output(
-              Row.withSchema(REFUSED_SCHEMA)
-                  .addValues(source, offset, reason, field, detail, raw)
-                  .build());
+          .output(RecordRows.row(new ReaderRefusal(source, offset, reason, field, detail, raw)));
     }
 
     private static String latin1(byte[] bytes) {

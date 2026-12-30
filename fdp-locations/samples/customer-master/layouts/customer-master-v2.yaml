@@ -1,0 +1,207 @@
+# Customer master source layout, version 2: a representative sample of a client's customer master
+# export, for FDP's tests and as the pattern a client's own location follows. It holds no client's
+# name and no values. Measured on the owner's sample exports, 30 Dec 2026: UTF-8 without a BOM,
+# '|'-separated, 47 fields on every line (42 named columns, four of them written twice at the end,
+# then an empty field after a trailing '|'), no quotes, no carriage returns. The repeated columns
+# equal their first copies on every row, which duplicate_headers: same_value requires.
+# Fields and constraints are forwardmeasure-platform-data-contracts customer-master-source-schema-v2.
+apiVersion: fdp.forwardmeasure.com/v1
+kind: SourceLayout
+metadata:
+  name: customer-master
+  version: 2
+encoding:
+  charset: UTF-8
+  compression: none
+  bom: refuse
+framing:
+  kind: delimited
+  delimited:
+    field_delimiter: "|"
+    record_terminator: "\n"
+    header: first_record
+    duplicate_headers: same_value
+    trailing_delimiter: true
+    quote: none
+    multi_line_records: false
+    null_literals:
+    - ''
+    trim: none
+identity:
+  fields:
+  - ENTITYS_UNIQUE_ID
+unknown_fields:
+  keep_in: unknown_columns
+record:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required:
+  - ENTITYS_UNIQUE_ID
+  - ENTITYS_FULL_NAME
+  - ENTITYS_TYPE
+  properties:
+    ENTITYS_UNIQUE_ID:
+      type: string
+      minLength: 1
+    BUSINESS_ENTITY_RECORD_ID:
+      type:
+      - string
+      - 'null'
+    GEMS_ID:
+      type:
+      - string
+      - 'null'
+    ENTITYS_FULL_NAME:
+      type: string
+      minLength: 1
+    ENTITY_PREFIX:
+      type:
+      - string
+      - 'null'
+    ENTITY_FIRST_NAME:
+      type:
+      - string
+      - 'null'
+    ENTITY_MIDDLE_NAME:
+      type:
+      - string
+      - 'null'
+    ENTITY_LAST_NAME:
+      type:
+      - string
+      - 'null'
+    ENTITY_SUFFIX:
+      type:
+      - string
+      - 'null'
+    TRADE_AS_NAME:
+      type:
+      - string
+      - 'null'
+    FORMER_NAME:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_1_ADDRESS_LINE_1:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_1_ADDRESS_LINE_2:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_1_CITY:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_1_STATE_PROVINCE:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_1_COUNTRY:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_2_ADDRESS_LINE_1:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_2_ADDRESS_LINE_2:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_2_CITY:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_2_STATE_PROVINCE:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_2_COUNTRY:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_3_ADDRESS_LINE_1:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_3_ADDRESS_LINE_2:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_3_CITY:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_3_STATE_PROVINCE:
+      type:
+      - string
+      - 'null'
+    ENTITY_LOCATION_3_COUNTRY:
+      type:
+      - string
+      - 'null'
+    COUNTRY_OF_CITIZENSHIP_INCORPORATION:
+      type:
+      - string
+      - 'null'
+    COUNTRY_OF_NATIONALITY:
+      type:
+      - string
+      - 'null'
+    DATE_OF_BIRTH_DATE_OF_INCORPORATION:
+      type:
+      - string
+      - 'null'
+    OCCUPATION:
+      type:
+      - string
+      - 'null'
+    JOB_TITLE:
+      type:
+      - string
+      - 'null'
+    LAST_UPDATED_DATE:
+      type:
+      - string
+      - 'null'
+    ENTITY_TYPE_CODE:
+      type:
+      - string
+      - 'null'
+    ENTITYS_TYPE:
+      type: string
+      minLength: 1
+    ENTITY_PUBLIC_IDENTIFIER:
+      type:
+      - string
+      - 'null'
+    PRIMARY_BUSINESS_UNIT:
+      type:
+      - string
+      - 'null'
+    CONTRACTING_ENTITIES_AND_LOCATIONS:
+      type:
+      - string
+      - 'null'
+    SERVICING_ENTITIES_AND_LOCATIONS:
+      type:
+      - string
+      - 'null'
+    BOOKING_ENTITIES_AND_LOCATIONS:
+      type:
+      - string
+      - 'null'
+    ADDITIONAL_BUSINESS_UNITS_AND_LOCATIONS:
+      type:
+      - string
+      - 'null'
+    ENTITY_CLASSIFICATION:
+      type:
+      - string
+      - 'null'
+    PLACE_OF_BIRTH:
+      type:
+      - string
+      - 'null'

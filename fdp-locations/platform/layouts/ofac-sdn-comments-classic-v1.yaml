@@ -1,0 +1,35 @@
+# OFAC SDN list, classic delimited format: SDN_COMMENTS.CSV, the rest of remarks longer than SDN.CSV's 1,000 characters. Measured on OFAC's published files, 30 Dec
+# 2026: ASCII, CRLF, comma-separated, '"'-quoted, no header, no line breaks inside fields, null
+# written as the unquoted literal "-0- " (with its trailing space), and a DOS end-of-file byte
+# (0x1A) after the last record. Served from location://platform/layouts/ofac-sdn-comments-classic-v1.yaml.
+apiVersion: fdp.forwardmeasure.com/v1
+kind: SourceLayout
+metadata:
+  name: ofac-sdn-comments-classic
+  version: 1
+encoding:
+  charset: US-ASCII
+  compression: none
+  bom: refuse
+framing:
+  kind: delimited
+  delimited:
+    field_delimiter: ","
+    record_terminator: "\r\n"
+    header:
+      columns: [ent_num, Remarks_Extended]
+    quote: '"'
+    multi_line_records: false
+    null_literals: ["-0- "]
+    trim: none
+    end_of_file_marker: "\u001A"
+identity:
+  fields: [ent_num]
+unknown_fields: refuse
+record:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [ent_num, Remarks_Extended]
+  properties:
+    ent_num: {type: integer, minimum: 1}
+    Remarks_Extended: {type: string, minLength: 1}

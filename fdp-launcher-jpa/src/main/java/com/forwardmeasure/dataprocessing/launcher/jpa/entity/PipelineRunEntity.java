@@ -1,5 +1,6 @@
 package com.forwardmeasure.dataprocessing.launcher.jpa.entity;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.RunState;
@@ -18,8 +19,9 @@ import jakarta.persistence.UniqueConstraint;
 /**
  * Durable pipeline run admission and dispatch record obeying ForwardMeasure persistence standards
  * (§18): extends {@link AuditedEntity} with sequence-generated ID, immutable request fingerprint,
- * executable YAML snapshot, pinned resolved schemas JSON, dispatch state machine, and observed
- * child workload metadata.
+ * executable YAML snapshot, pinned resolved schemas JSON, the runner asked for and the runner
+ * resolved at admission, dispatch state machine, observed child workload metadata, and the outcome
+ * the runner reported once the run ended.
  */
 @Entity
 @Table(
@@ -92,6 +94,22 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
   @Column(name = "include_offending_value", nullable = false, updatable = false)
   private Boolean includeOffendingValue;
 
+  /** The runner the spec asked for (AUTO, FLINK or SPARK). */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "requested_backend", nullable = false, updatable = false, length = 16)
+  private Backend requestedBackend;
+
+  /** The runner resolved at admission: beam-flink-2.2, flink-2.2-cep or beam-spark-4.2. */
+  @Column(name = "backend", nullable = false, updatable = false, length = 32)
+  private String backend;
+
+  /**
+   * The outcome the runner wrote to its termination message, as it wrote it; set only once the run
+   * is terminal.
+   */
+  @Column(name = "outcome_json", columnDefinition = "text")
+  private String outcomeJson;
+
   @Enumerated(EnumType.STRING)
   @Column(name = "state", nullable = false, length = 32)
   private RunState state;
@@ -131,6 +149,8 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
       String errorOutput,
       Double maxErrorRatio,
       Boolean includeOffendingValue,
+      Backend requestedBackend,
+      String backend,
       RunState state,
       String message) {
     PipelineRunEntity entity = new PipelineRunEntity();
@@ -147,6 +167,8 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
     entity.errorOutput = errorOutput;
     entity.maxErrorRatio = maxErrorRatio;
     entity.includeOffendingValue = includeOffendingValue;
+    entity.requestedBackend = requestedBackend == null ? Backend.AUTO : requestedBackend;
+    entity.backend = java.util.Objects.requireNonNull(backend, "backend");
     entity.state = state;
     entity.dispatchState = DispatchState.PENDING;
     entity.message = message;
@@ -201,6 +223,21 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
     this.externalJobId = jobId;
     if (this.dispatchState == DispatchState.PENDING) {
       this.dispatchState = DispatchState.DISPATCHED;
+    }
+  }
+
+  /**
+   * Records the outcome the runner reported. Only a terminal run has one (design F12: no partial
+   * counts presented as final), and it is recorded once.
+   */
+  public void recordOutcome(String outcomeJson) {
+    java.util.Objects.requireNonNull(outcomeJson, "outcomeJson");
+    if (!isTerminal()) {
+      throw new IllegalStateException(
+          "Run " + getUuid() + " is " + state + "; an outcome is recorded only once it has ended");
+    }
+    if (this.outcomeJson == null) {
+      this.outcomeJson = outcomeJson;
     }
   }
 
@@ -273,6 +310,18 @@ public class PipelineRunEntity extends AuditedEntity<Long> {
 
   public Boolean getIncludeOffendingValue() {
     return includeOffendingValue;
+  }
+
+  public Backend getRequestedBackend() {
+    return requestedBackend;
+  }
+
+  public String getBackend() {
+    return backend;
+  }
+
+  public String getOutcomeJson() {
+    return outcomeJson;
   }
 
   public RunState getState() {

@@ -35,5 +35,24 @@ releases:
       stage: data-processing
       component: fdp
       framework: {{ dig "platform" "framework" .Values.framework .Values }}
+    # The chart now owns the DataPipeline CRD as a template. A cluster whose CRD an earlier chart
+    # created from crds/ (which Helm never upgrades) has it adopted by this release first, so the
+    # upgrade updates it instead of refusing an object it does not own. Idempotent.
+    hooks:
+      - events: [presync]
+        showlogs: true
+        command: bash
+        args:
+          - -euo
+          - pipefail
+          - -c
+          - |
+            crd=datapipelines.fdp.forwardmeasure.com
+            if kubectl get crd "$crd" >/dev/null 2>&1; then
+              kubectl label --overwrite crd "$crd" app.kubernetes.io/managed-by=Helm
+              kubectl annotate --overwrite crd "$crd" \
+                meta.helm.sh/release-name=forwardmeasure-data-processing \
+                meta.helm.sh/release-namespace={{ .Values.namespace | quote }}
+            fi
     values:
       - ../releases/fdp/base.yaml.gotmpl

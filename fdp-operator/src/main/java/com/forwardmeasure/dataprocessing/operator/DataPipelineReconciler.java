@@ -1,5 +1,6 @@
 package com.forwardmeasure.dataprocessing.operator;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -7,12 +8,12 @@ import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.ResolvedSchema;
 import com.forwardmeasure.dataprocessing.planner.FdpExecutionPlan;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import com.forwardmeasure.dataprocessing.planner.RunnerBackend;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
 import io.javaoperatorsdk.operator.api.reconciler.Reconciler;
 import io.javaoperatorsdk.operator.api.reconciler.UpdateControl;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -39,8 +40,7 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
 
   @FunctionalInterface
   public interface WorkloadApplier {
-    void apply(
-        String namespace, String targetKind, String targetName, Map<String, Object> manifest);
+    void apply(String namespace, String targetKind, String targetName, RunManifest manifest);
 
     default ObservedChild observe(String namespace, String targetKind, String targetName) {
       return new ObservedChild("Pending", null, null, "Submitted; awaiting child status");
@@ -108,9 +108,16 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
                   crSpec.getMaxErrorRatio(),
                   crSpec.isIncludeOffendingValue()),
               crSpec.getParallelism(),
-              crSpec.getPipelineYaml());
+              crSpec.getPipelineYaml(),
+              crSpec.getRequestedBackend() == null || crSpec.getRequestedBackend().isBlank()
+                  ? Backend.AUTO
+                  : Backend.valueOf(crSpec.getRequestedBackend()));
 
       FdpExecutionPlan plan = planner.plan(apiSpec);
+      if (crSpec.getLoweringBackend() != null && !crSpec.getLoweringBackend().isBlank()) {
+        // the launcher recorded the run's runner at admission; run it there
+        plan = plan.onRecordedBackend(RunnerBackend.fromId(crSpec.getLoweringBackend()));
+      }
       if (crSpec.getExpectedDigest() != null
           && !crSpec.getExpectedDigest().isBlank()
           && !crSpec.getExpectedDigest().equals(plan.specDigest())) {
@@ -144,7 +151,9 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
                   + "|"
                   + Objects.toString(crSpec.getTaskManagerMemory(), "")
                   + "|"
-                  + Objects.toString(crSpec.getUpgradeMode(), ""));
+                  + Objects.toString(crSpec.getUpgradeMode(), "")
+                  + "|"
+                  + plan.loweringBackend());
 
       boolean isBoundedTerminal =
           plan.executionMode() == ExecutionMode.BOUNDED
@@ -159,8 +168,8 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
         if (prevTarget != null && prevKind != null && !prevTarget.equals(targetName)) {
           applier.delete(namespace, prevKind, prevTarget);
         }
-        Map<String, Object> manifest =
-            buildManifest(namespace, targetKind, targetName, resource, crSpec, plan);
+        RunManifest manifest =
+            buildManifest(namespace, targetKind, targetName, resource, crSpec, plan, specName);
         applier.apply(namespace, targetKind, targetName, manifest);
       }
 
@@ -213,61 +222,55 @@ public final class DataPipelineReconciler implements Reconciler<DataPipeline> {
     return lower.length() > 63 ? lower.substring(0, 63).replaceAll("-+$", "") : lower;
   }
 
-  static Map<String, Object> buildManifest(
+  static RunManifest buildManifest(
       String namespace,
       String targetKind,
       String targetName,
       DataPipeline resource,
       DataPipelineSpec spec,
-      FdpExecutionPlan plan) {
-    Map<String, Object> manifest = new LinkedHashMap<>();
-    manifest.put(
-        "apiVersion",
-        "FlinkDeployment".equals(targetKind) ? "flink.apache.org/v1beta1" : "batch/v1");
-    manifest.put("kind", targetKind);
-    Map<String, Object> meta = new LinkedHashMap<>();
-    meta.put("name", targetName);
-    meta.put("namespace", namespace == null ? "default" : namespace);
-    meta.put(
-        "labels",
+      FdpExecutionPlan plan,
+      String pipelineName) {
+    Objects.requireNonNull(namespace, "a DataPipeline's namespace");
+    Objects.requireNonNull(targetName, "a DataPipeline's workload name");
+    boolean owned = resource.getMetadata() != null && resource.getMetadata().getUid() != null;
+    return new RunManifest(
+        targetKind,
         Map.of(
             "app.kubernetes.io/managed-by",
             "fdp-operator",
             "fdp.forwardmeasure.com/tenant",
             spec.getTenantId(),
             "fdp.forwardmeasure.com/digest",
-            plan.specDigest().substring(0, 16)));
-    if (resource.getMetadata() != null && resource.getMetadata().getUid() != null) {
-      meta.put("ownerName", resource.getMetadata().getName());
-      meta.put("ownerUid", resource.getMetadata().getUid());
-    }
-    manifest.put("metadata", meta);
-    manifest.put("image", spec.getImageRef() == null ? "" : spec.getImageRef());
-    manifest.put("jarUri", spec.getJarUri() == null ? "" : spec.getJarUri());
-    manifest.put(
-        "entryClass",
+            plan.specDigest().substring(0, 16)),
+        owned ? resource.getMetadata().getName() : null,
+        owned ? resource.getMetadata().getUid() : null,
+        spec.getImageRef() == null ? "" : spec.getImageRef(),
+        spec.getJarUri() == null ? "" : spec.getJarUri(),
         spec.getEntryClass() == null
-            ? "com.forwardmeasure.dataprocessing.runtime.flink.FdpRunnerMain"
-            : spec.getEntryClass());
-    manifest.put("parallelism", spec.getParallelism());
-    manifest.put("backend", plan.loweringBackend());
-    manifest.put("runId", spec.getRunId() == null ? "" : spec.getRunId());
-    manifest.put("expectedDigest", plan.specDigest());
-    manifest.put("pipelineYaml", spec.getPipelineYaml());
-    manifest.put(
-        "resolvedSchemasJson",
-        spec.getResolvedSchemasJson() == null ? "{}" : spec.getResolvedSchemasJson());
-    manifest.put("checkpointDir", spec.getCheckpointDir() == null ? "" : spec.getCheckpointDir());
-    manifest.put(
-        "jobManagerMemory",
-        spec.getJobManagerMemory() == null ? "1024m" : spec.getJobManagerMemory());
-    manifest.put(
-        "taskManagerMemory",
-        spec.getTaskManagerMemory() == null ? "2048m" : spec.getTaskManagerMemory());
-    manifest.put(
-        "upgradeMode", spec.getUpgradeMode() == null ? "last-state" : spec.getUpgradeMode());
-    manifest.put("executionMode", plan.executionMode().name());
-    manifest.put("delivery", spec.getDelivery());
-    return manifest;
+            ? Fabric8ClusterDispatchPort.entryClassFor(plan.backend())
+            : spec.getEntryClass(),
+        spec.getParallelism(),
+        plan.loweringBackend(),
+        plan.spec().backend().name(),
+        spec.getTenantId(),
+        pipelineName,
+        spec.getDlqOutput(),
+        spec.getMaxErrorRatio(),
+        spec.isIncludeOffendingValue(),
+        // A DataPipeline made without the launcher is its own run: its name is the run's id.
+        spec.getRunId() != null && !spec.getRunId().isBlank()
+            ? spec.getRunId()
+            : resource.getMetadata().getName(),
+        plan.specDigest(),
+        spec.getPipelineYaml(),
+        spec.getResolvedSchemasJson() == null ? "{}" : spec.getResolvedSchemasJson(),
+        spec.getCheckpointDir() == null ? "" : spec.getCheckpointDir(),
+        // Given by the DataPipeline or, when it does not, by the operator's settings (the
+        // applier's FlinkDeploymentSettings): never guessed here.
+        spec.getJobManagerMemory(),
+        spec.getTaskManagerMemory(),
+        spec.getUpgradeMode(),
+        plan.executionMode().name(),
+        spec.getDelivery());
   }
 }

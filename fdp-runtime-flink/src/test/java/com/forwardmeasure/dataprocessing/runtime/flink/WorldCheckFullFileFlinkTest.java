@@ -2,6 +2,7 @@ package com.forwardmeasure.dataprocessing.runtime.flink;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.forwardmeasure.dataprocessing.api.steps.ReaderRefusal;
 import com.forwardmeasure.dataprocessing.connectors.files.layout.ReadWithLayout;
 import com.forwardmeasure.dataprocessing.connectors.files.layout.SourceLayout;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.util.stream.Stream;
 import org.apache.beam.runners.flink.FlinkPipelineOptions;
 import org.apache.beam.runners.flink.FlinkRunner;
 import org.apache.beam.sdk.Pipeline;
+import org.apache.beam.sdk.extensions.yaml.frontend.compiler.RecordRows;
 import org.apache.beam.sdk.io.TextIO;
 import org.apache.beam.sdk.options.PipelineOptionsFactory;
 import org.apache.beam.sdk.transforms.Count;
@@ -41,8 +43,7 @@ class WorldCheckFullFileFlinkTest {
     long lines = Long.parseLong(System.getProperty("fdp.worldcheck.lines"));
     String layoutText =
         Files.readString(
-            Path.of(
-                "../fdp-connectors/fdp-connectors-files/src/test/resources/layouts/worldcheck-premium-v1.yaml"),
+            Path.of("../fdp-locations/platform/layouts/worldcheck-premium-v1.yaml"),
             StandardCharsets.UTF_8);
     SourceLayout layout = SourceLayout.parse(layoutText);
     Path out = Path.of("target", "layout-tests", "worldcheck-full").toAbsolutePath();
@@ -75,7 +76,11 @@ class WorldCheckFullFileFlinkTest {
         .apply(
             "Reasons",
             MapElements.into(TypeDescriptors.strings())
-                .via(r -> r.getString("reason") + "|" + r.getString("field")))
+                .via(
+                    r -> {
+                      ReaderRefusal refused = RecordRows.read(r, ReaderRefusal.class);
+                      return refused.reason() + "|" + refused.field();
+                    }))
         .apply("CountReasons", Count.perElement())
         .apply(
             "FormatReasons",

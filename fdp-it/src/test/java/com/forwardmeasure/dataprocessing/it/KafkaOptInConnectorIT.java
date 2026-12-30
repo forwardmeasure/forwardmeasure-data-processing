@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -98,7 +99,8 @@ class KafkaOptInConnectorIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             2,
-            yaml);
+            yaml,
+            Backend.AUTO);
 
     FdpExecutionPlan plan = new FdpPlanner().plan(spec);
     PipelineResult res = FdpFlinkRuntime.run(plan, FdpKafkaBindings.all(), "[local]", 5_000L);
@@ -182,7 +184,8 @@ class KafkaOptInConnectorIT {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 0.0, false),
                     2,
-                    boundedTemplate.formatted(bootstrap, inTopic, bootstrap, flinkOut)));
+                    boundedTemplate.formatted(bootstrap, inTopic, bootstrap, flinkOut),
+                    Backend.AUTO));
     assertEquals(
         PipelineResult.State.DONE,
         FdpFlinkRuntime.run(flinkPlan, FdpKafkaBindings.all(), "[local]", 5_000L)
@@ -201,7 +204,8 @@ class KafkaOptInConnectorIT {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 0.0, false),
                     2,
-                    boundedTemplate.formatted(bootstrap, inTopic, bootstrap, sparkOut)));
+                    boundedTemplate.formatted(bootstrap, inTopic, bootstrap, sparkOut),
+                    Backend.AUTO));
     assertEquals(
         PipelineResult.State.DONE,
         FdpSparkRuntime.run(sparkPlan, FdpKafkaBindings.all(), "local[2]").waitUntilFinish());
@@ -230,7 +234,8 @@ class KafkaOptInConnectorIT {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 0.0, false),
                     2,
-                    unboundedYaml));
+                    unboundedYaml,
+                    Backend.AUTO));
     IllegalArgumentException rejected =
         assertThrows(
             IllegalArgumentException.class,

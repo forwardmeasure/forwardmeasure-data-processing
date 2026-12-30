@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -167,7 +168,8 @@ class FdpCepIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, false),
             1,
-            yaml);
+            yaml,
+            Backend.AUTO);
     FdpExecutionPlan plan = new FdpPlanner().plan(apiSpec);
     assertTrue(plan.containsCep());
     assertTrue(FdpCepYamlBridge.compileSqlFromPlan(plan).contains("WITHIN INTERVAL '900' SECOND"));
@@ -236,7 +238,8 @@ class FdpCepIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, false),
             1,
-            yaml);
+            yaml,
+            Backend.AUTO);
     FdpExecutionPlan plan = new FdpPlanner().plan(apiSpec);
     GenericSequenceRuleSpec rule = FdpCepYamlBridge.genericFromPlan(plan);
 

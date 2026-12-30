@@ -11,7 +11,6 @@ import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
 import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -50,12 +49,16 @@ class FdpOperatorReconcilerIT {
     DataPipelineReconciler.WorkloadApplier applier =
         new DataPipelineReconciler.WorkloadApplier() {
           @Override
-          public void apply(String ns, String kind, String name, Map<String, Object> manifest) {
+          public void apply(
+              String ns,
+              String kind,
+              String name,
+              com.forwardmeasure.dataprocessing.operator.RunManifest manifest) {
             if (failTransient.get()) {
               throw new IllegalStateException("Temporary Kubernetes API 503");
             }
-            assertTrue(String.valueOf(manifest.get("pipelineYaml")).contains("Seed"));
-            assertTrue(String.valueOf(manifest.get("expectedDigest")).length() == 64);
+            assertTrue(manifest.pipelineYaml().contains("Seed"));
+            assertTrue(manifest.expectedDigest().length() == 64);
             applied.add(ns + "/" + kind + "/" + name);
           }
 

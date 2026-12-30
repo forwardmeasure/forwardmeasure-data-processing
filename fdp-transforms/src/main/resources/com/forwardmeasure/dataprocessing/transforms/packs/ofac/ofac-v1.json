@@ -1,0 +1,637 @@
+{
+  "description": "OFAC SDN list: entry types, identifier types and remark labels (fdp.ofac@1). Public reference data from OFAC's published formats; identifier types are those OFAC publishes, each mapped to the FollowTheMoney 4.13 property it fills and, for an identifier, to the entity-profile catalogue scheme it is (with the issuing country or register where the type itself fixes it; otherwise the entry's stated country is the issuer). Types under other_id_types have no FollowTheMoney property; they, any type not listed, or whose property the entity's schema lacks, is kept in the entity's extensions as 'Type: value'.",
+  "authority": "Office of Foreign Assets Control",
+  "authority_country": "us",
+  "entry_types": {
+    "Individual": {
+      "schema": "Person",
+      "kind": "person"
+    },
+    "individual": {
+      "schema": "Person",
+      "kind": "person"
+    },
+    "Entity": {
+      "schema": "Organization",
+      "kind": "organization"
+    },
+    "Vessel": {
+      "schema": "Vessel",
+      "kind": "physical_asset",
+      "subtype": "vessel"
+    },
+    "vessel": {
+      "schema": "Vessel",
+      "kind": "physical_asset",
+      "subtype": "vessel"
+    },
+    "Aircraft": {
+      "schema": "Airplane",
+      "kind": "physical_asset",
+      "subtype": "aircraft"
+    },
+    "aircraft": {
+      "schema": "Airplane",
+      "kind": "physical_asset",
+      "subtype": "aircraft"
+    }
+  },
+  "null_entry_type": "Entity",
+  "remark_labels": {
+    "DOB": "birth_date",
+    "alt. DOB": "birth_date",
+    "POB": "birth_place",
+    "alt. POB": "birth_place",
+    "nationality": "nationality",
+    "alt. nationality": "nationality",
+    "citizen": "citizenship",
+    "alt. citizen": "citizenship",
+    "a.k.a.": "alias",
+    "f.k.a.": "previous_name",
+    "n.k.a.": "alias",
+    "Linked To:": "linked_to"
+  },
+  "id_types": {
+    "Afghan Money Service Provider License Number": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "Aircraft Manufacture Date": {
+      "property": "buildDate",
+      "transform": "date"
+    },
+    "Aircraft Manufacturer's Serial Number (MSN)": {
+      "property": "serialNumber"
+    },
+    "Aircraft Model": {
+      "property": "model"
+    },
+    "Aircraft Serial Identification": {
+      "property": "serialNumber"
+    },
+    "Aircraft Tail Number": {
+      "property": "registrationNumber"
+    },
+    "BIK (RU)": {
+      "property": "bikCode",
+      "scheme": "registry_number",
+      "authority": "RU_BIK"
+    },
+    "Birth Certificate Number": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_BIRTH_CERTIFICATE"
+    },
+    "Bosnian Personal ID No.": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "BA"
+    },
+    "Branch Unit Number": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_BRANCH_UNIT"
+    },
+    "British National Overseas Passport": {
+      "property": "passportNumber",
+      "scheme": "passport",
+      "issuer": "GB"
+    },
+    "Business Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Business Registration Document #": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Business Registration Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "C.I.F.": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "C.I.N.": {
+      "property": "idNumber",
+      "scheme": "national_id"
+    },
+    "C.R. No.": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "C.U.I.": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "C.U.I.P.": {
+      "property": "idNumber",
+      "scheme": "registry_number",
+      "authority": "MX_CUIP"
+    },
+    "C.U.I.T.": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "C.U.R.P.": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "MX"
+    },
+    "CNP (Personal Numerical Code)": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "RO"
+    },
+    "Cartilla de Servicio Militar Nacional": {
+      "property": "idNumber",
+      "scheme": "registry_number",
+      "authority": "MX_SMN"
+    },
+    "Cedula No.": {
+      "property": "idNumber",
+      "scheme": "national_id"
+    },
+    "Central Registration System Number": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_CENTRAL_REGISTRATION_SYSTEM"
+    },
+    "Certificate of Incorporation Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Chamber of Commerce Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Citizen's Card Number": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "Commercial Registry Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Company Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Credencial electoral": {
+      "property": "idNumber",
+      "scheme": "identity_card",
+      "issuer": "MX"
+    },
+    "D-U-N-S Number": {
+      "property": "dunsCode",
+      "scheme": "duns_number"
+    },
+    "D.N.I.": {
+      "property": "idNumber",
+      "scheme": "national_id"
+    },
+    "Diplomatic Passport": {
+      "property": "passportNumber",
+      "scheme": "passport"
+    },
+    "Driver's License No.": {
+      "property": "idNumber",
+      "scheme": "driver_license"
+    },
+    "Dubai Chamber of Commerce Membership No.": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "AE_DCCI"
+    },
+    "Economic Register Number (CBLS)": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "BY_CBLS"
+    },
+    "Electoral Registry No.": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_ELECTORAL_REGISTRY"
+    },
+    "Email Address": {
+      "property": "email"
+    },
+    "Enterprise Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Entity Code": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_ENTITY_CODE"
+    },
+    "Equity Ticker": {
+      "property": "ticker",
+      "scheme": "ticker_symbol"
+    },
+    "Federal ID Card": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "File Number": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_FILE_NUMBER"
+    },
+    "Financial Identity Code": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "Fiscal Code": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "Folio Mercantil No.": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Former Vessel Flag": {
+      "property": "pastFlags",
+      "transform": "country"
+    },
+    "Gender": {
+      "property": "gender",
+      "transform": "gender"
+    },
+    "Global Intermediary Identification Number": {
+      "property": "giiNumber",
+      "scheme": "giin"
+    },
+    "Government Gazette Number": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_GOVERNMENT_GAZETTE"
+    },
+    "I.F.E.": {
+      "property": "idNumber",
+      "scheme": "identity_card",
+      "issuer": "MX"
+    },
+    "ISIN": {
+      "property": "isinCode",
+      "scheme": "isin"
+    },
+    "Identification Number": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_IDENTIFICATION_NUMBER"
+    },
+    "Immigration No.": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_IMMIGRATION_NUMBER"
+    },
+    "Istanbul Chamber of Comm. No.": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "TR_ITO"
+    },
+    "Italian Fiscal Code": {
+      "property": "taxNumber",
+      "scheme": "tax_id",
+      "issuer": "IT"
+    },
+    "Kenyan ID No.": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "KE"
+    },
+    "LE Number": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LE_NUMBER"
+    },
+    "Legal Entity Number": {
+      "property": "leiCode",
+      "scheme": "lei"
+    },
+    "License": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "MMSI": {
+      "property": "mmsi"
+    },
+    "MSB Registration Number": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "Matricula Mercantil No": {
+      "property": "registrationNumber",
+      "scheme": "company_registration",
+      "issuer": "CO",
+      "parenthesis": "authority"
+    },
+    "Military Registration Number": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_MILITARY_REGISTRATION"
+    },
+    "Moroccan Personal ID No.": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "MA"
+    },
+    "N.I.E.": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "ES"
+    },
+    "N.I.F.": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "NIT #": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "National Foreign ID Number": {
+      "property": "idNumber",
+      "scheme": "national_id"
+    },
+    "National ID No.": {
+      "property": "idNumber",
+      "scheme": "national_id"
+    },
+    "Nationality of Registration": {
+      "property": "jurisdiction",
+      "transform": "country"
+    },
+    "Numero Unico de Identificacao Tributaria (NUIT)": {
+      "property": "taxNumber",
+      "scheme": "tax_id",
+      "issuer": "MZ"
+    },
+    "Numero de Identidad": {
+      "property": "idNumber",
+      "scheme": "national_id"
+    },
+    "Organization Code": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "CN_ORG_CODE"
+    },
+    "Organization Established Date": {
+      "property": "incorporationDate",
+      "transform": "date"
+    },
+    "Organization Type:": {
+      "property": "legalForm"
+    },
+    "Other Vessel Flag": {
+      "property": "pastFlags",
+      "transform": "country"
+    },
+    "Other Vessel Type": {
+      "property": "pastTypes"
+    },
+    "Paraguayan tax identification number": {
+      "property": "taxNumber",
+      "scheme": "tax_id",
+      "issuer": "PY"
+    },
+    "Passport": {
+      "property": "passportNumber",
+      "scheme": "passport"
+    },
+    "Permit Number": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "Personal ID Card": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "Phone Number": {
+      "property": "phone"
+    },
+    "Pilot License Number": {
+      "property": "idNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_PILOT_LICENSE"
+    },
+    "Public Registration Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Public Security and Immigration No.": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "CN_PSB_IMMIGRATION"
+    },
+    "R.F.C.": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "RFC": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "RIF #": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "RUC #": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "Refugee ID Card": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "Registered Charity No.": {
+      "property": "registrationNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_CHARITY_REGISTER"
+    },
+    "Registration Certificate Number (Dubai)": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Registration Country": {
+      "property": "jurisdiction",
+      "transform": "country"
+    },
+    "Registration ID": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Registration Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration"
+    },
+    "Residency Number": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_RESIDENCY_NUMBER"
+    },
+    "Romanian C.R.": {
+      "property": "registrationNumber",
+      "scheme": "company_registration",
+      "issuer": "RO"
+    },
+    "Romanian Permanent Resident": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "RO_PERMANENT_RESIDENT"
+    },
+    "Romanian Tax Registration": {
+      "property": "taxNumber",
+      "scheme": "tax_id",
+      "issuer": "RO"
+    },
+    "Russian State Individual Business Registration Number Pattern (OGRNIP)": {
+      "property": "ogrnCode",
+      "scheme": "registry_number",
+      "authority": "RU_OGRNIP"
+    },
+    "SRE Permit No.": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "SSN": {
+      "property": "socialSecurityNumber",
+      "scheme": "national_id",
+      "issuer": "US"
+    },
+    "SWIFT/BIC": {
+      "property": "swiftBic",
+      "scheme": "swift_bic"
+    },
+    "Seafarer's Identification Document": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "Stateless Person ID Card": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "Stateless Person Passport": {
+      "property": "passportNumber",
+      "scheme": "passport"
+    },
+    "Tarjeta de Identidad": {
+      "property": "idNumber",
+      "scheme": "identity_card"
+    },
+    "Tax ID No.": {
+      "property": "taxNumber",
+      "scheme": "tax_id"
+    },
+    "Tazkira National ID Card": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "AF"
+    },
+    "Tourism License No.": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "Trade License No.": {
+      "property": "licenseNumber",
+      "scheme": "registry_number",
+      "authority": "OFAC_LICENSE"
+    },
+    "Travel Document Number": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_TRAVEL_DOCUMENT"
+    },
+    "Turkish Identification Number": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "TR"
+    },
+    "UAE Identification": {
+      "property": "idNumber",
+      "scheme": "national_id",
+      "issuer": "AE"
+    },
+    "UK Company Number": {
+      "property": "registrationNumber",
+      "scheme": "company_registration",
+      "issuer": "GB"
+    },
+    "US FEIN": {
+      "property": "taxNumber",
+      "scheme": "tax_id",
+      "issuer": "US"
+    },
+    "Unified Social Credit Code (USCC)": {
+      "property": "uscCode",
+      "scheme": "company_registration",
+      "issuer": "CN"
+    },
+    "United Social Credit Code Certificate (USCCC)": {
+      "property": "uscCode",
+      "scheme": "company_registration",
+      "issuer": "CN"
+    },
+    "V.A.T. Number": {
+      "property": "vatCode",
+      "scheme": "vat"
+    },
+    "Vessel Registration Identification": {
+      "property": "imoNumber",
+      "transform": "imo"
+    },
+    "Vessel Year of Build": {
+      "property": "buildDate",
+      "transform": "date"
+    },
+    "VisaNumberID": {
+      "property": "idNumber",
+      "scheme": "unclassified_identifier",
+      "authority": "OFAC_VISA"
+    },
+    "Website": {
+      "property": "website"
+    }
+  },
+  "unmapped_prefixes": {
+    "Digital Currency Address - ": "crypto_wallets"
+  },
+  "other_id_types": [
+    "Additional Sanctions Information -",
+    "Aircraft Construction Number (also called L/N or S/N or F/N)",
+    "Aircraft Mode S Transponder Code",
+    "Aircraft Operator",
+    "CAATSA Section 235 Information:",
+    "Chinese Commercial Code",
+    "Codigo Alfanumerico Armonizado del Transportista (CAAT)",
+    "Effective Date (EO 14024 Directive 2):",
+    "Effective Date (EO 14024 Directive 3):",
+    "Executive Order 13662 Directive Determination -",
+    "Executive Order 13846 information:",
+    "Executive Order 14024 Directive Information",
+    "Executive Order 14024 Directive Information -",
+    "IFCA Determination -",
+    "Listing Date (EO 14024 Directive 2):",
+    "Listing Date (EO 14024 Directive 3):",
+    "MICEX Code",
+    "Other Vessel Call Sign",
+    "PAIPA Section 2 Information:",
+    "PEESA Information:",
+    "Previous Aircraft Tail Number",
+    "RTN",
+    "Secondary sanctions risk:",
+    "Serial No.",
+    "Standard Carrier Alpha Code (SCAC)",
+    "Target Type",
+    "Trademark number",
+    "Transactions Prohibited For Persons Owned or Controlled By U.S. Financial Institutions:",
+    "UN/LOCODE"
+  ]
+}

@@ -3,6 +3,7 @@ package com.forwardmeasure.dataprocessing.launcher.micronaut;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.forwardmeasure.authzen.AuthorizationService;
 import com.forwardmeasure.authzen.client.AuthzenAuthorizationFactory;
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ErrorRecord;
@@ -11,6 +12,7 @@ import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
 import com.forwardmeasure.dataprocessing.api.LaunchRequest;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.RunAccepted;
+import com.forwardmeasure.dataprocessing.api.RunOutcome;
 import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.api.RunStatus;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
@@ -53,6 +55,8 @@ import java.util.stream.Collectors;
       RunStatus.class,
       ValidationResult.class,
       ErrorRecord.class,
+      Backend.class,
+      RunOutcome.class,
       Problem.class
     })
 @SerdeImport(LaunchRequest.class)
@@ -65,6 +69,8 @@ import java.util.stream.Collectors;
 @SerdeImport(RunStatus.class)
 @SerdeImport(ValidationResult.class)
 @SerdeImport(ErrorRecord.class)
+@SerdeImport(Backend.class)
+@SerdeImport(RunOutcome.class)
 @SerdeImport(Problem.class)
 public class MicronautFdpBindingsFactory {
 
@@ -89,8 +95,10 @@ public class MicronautFdpBindingsFactory {
   }
 
   @Singleton
-  FdpPlanner fdpPlanner(SchemaResolver schemaResolver) {
-    return new FdpPlanner(schemaResolver);
+  FdpPlanner fdpPlanner(
+      SchemaResolver schemaResolver,
+      @Value("${fdp.planner.spark-threshold-bytes:1073741824}") long sparkThresholdBytes) {
+    return new FdpPlanner(schemaResolver, sparkThresholdBytes);
   }
 
   @Singleton

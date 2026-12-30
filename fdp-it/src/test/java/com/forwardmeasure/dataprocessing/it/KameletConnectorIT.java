@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -190,7 +191,8 @@ class KameletConnectorIT {
               DeliverySemantics.AT_LEAST_ONCE,
               new ErrorPolicy("dlq", 0.0, true),
               1,
-              yaml);
+              yaml,
+              Backend.AUTO);
       FdpExecutionPlan plan = new FdpPlanner().plan(spec);
       Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all());
       bindings.putAll(FdpCamelBindings.all(SecretResolver.fromMap(Map.of()), tempDir));
@@ -248,7 +250,8 @@ class KameletConnectorIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
-            yaml);
+            yaml,
+            Backend.AUTO);
     FdpExecutionPlan plan = new FdpPlanner().plan(spec);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all());
     bindings.putAll(FdpFileBindings.all(tempDir));

@@ -3,6 +3,7 @@ package com.forwardmeasure.dataprocessing.it;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -159,6 +160,7 @@ class PulsarFlinkIT {
         DeliverySemantics.AT_LEAST_ONCE,
         new ErrorPolicy("dlq", 0.0, true),
         1,
-        yaml);
+        yaml,
+        Backend.AUTO);
   }
 }

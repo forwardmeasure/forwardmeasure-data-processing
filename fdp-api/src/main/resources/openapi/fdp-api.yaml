@@ -167,6 +167,15 @@ components:
     RunState:
       type: string
       enum: [ACCEPTED, RUNNING, SUCCEEDED, FAILED, CANCEL_REQUESTED, CANCELLED]
+    Backend:
+      type: string
+      description: >
+        The runner a pipeline asks for. AUTO lets the planner choose: Flink for continuous runs and
+        complex event processing, Spark for a bounded run whose ReadWithLayout steps declare at
+        least the deployment's threshold of input bytes (config.input.size_bytes), Flink otherwise.
+        SPARK is refused for a continuous run or one with complex event processing.
+      enum: [AUTO, FLINK, SPARK]
+      default: AUTO
     ErrorPolicy:
       type: object
       additionalProperties: false
@@ -185,6 +194,9 @@ components:
     PipelineSpec:
       type: object
       additionalProperties: false
+      x-java-values:
+        - member: backend
+          by: com.forwardmeasure.dataprocessing.api.Backends.orAuto
       required: [api_version, name, tenant_id, execution_mode, delivery, errors, parallelism, pipeline_yaml]
       properties:
         api_version:
@@ -210,6 +222,8 @@ components:
         pipeline_yaml:
           type: string
           minLength: 1
+        backend:
+          $ref: "#/components/schemas/Backend"
     LaunchRequest:
       type: object
       additionalProperties: false
@@ -244,7 +258,7 @@ components:
     RunStatus:
       type: object
       additionalProperties: false
-      required: [run_id, correlation_id, tenant_id, pipeline_name, execution_mode, spec_digest, state, message, created_at, updated_at]
+      required: [run_id, correlation_id, tenant_id, pipeline_name, execution_mode, spec_digest, state, message, created_at, updated_at, backend]
       properties:
         run_id:
           type: string
@@ -268,10 +282,93 @@ components:
         updated_at:
           type: string
           format: date-time
+        backend:
+          type: string
+          description: >
+            The runner the run was planned for and dispatched to: beam-flink-2.2, flink-2.2-cep or
+            beam-spark-4.2.
+        outcome:
+          $ref: "#/components/schemas/RunOutcome"
+    RunOutcome:
+      type: object
+      additionalProperties: false
+      description: >
+        A finished run's outcome (RunStatus.outcome), as its runner wrote it to the Kubernetes
+        termination message. RunStatus carries it only once the run is in a terminal state
+        (SUCCEEDED, FAILED or CANCELLED) and its runner reported one; never a partial count of a
+        run still going.
+        When the outcome was larger than a termination message holds (4096 bytes), outcome_in_log
+        is true, outcome_bytes gives its size, counters is empty, and the complete outcome is in
+        the runner's log line "FDP run <run_id> outcome: <json>".
+      required: [runner_state, backend, outcome_in_log]
+      properties:
+        runner_state:
+          type: string
+          description: The Beam pipeline state the runner ended in (DONE, FAILED, CANCELLED, ...).
+        backend:
+          type: string
+          description: The runner that ran, as RunStatus.backend names it.
+        counters:
+          type: object
+          description: >
+            Every fdp.* counter, by metrics namespace (a RunCounterNamespace followed by the step's
+            or sink's name) and counter (a RunCounter, or a RunCounterReason followed by a reason
+            code).
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+              format: int64
+        outcome_in_log:
+          type: boolean
+        outcome_bytes:
+          type: [integer, "null"]
+          format: int64
+          description: The size in bytes of the complete outcome, when outcome_in_log is true.
+    RunCounterNamespace:
+      type: string
+      description: >
+        The start of a counter namespace in RunOutcome.counters: the step's or sink's name follows
+        it. A step's mapping block has its own namespace, the step's followed by "." and the
+        block's name.
+      enum: ["fdp.step.", "fdp.sink."]
+      x-enum-varnames: [STEP, SINK]
+    RunCounter:
+      type: string
+      description: >
+        A counter a step or sink keeps under its namespace in RunOutcome.counters. records and
+        refused are a read step's rows read and refused; conformed its rows conformed to their
+        layout; fragments, merged_fragments and entities an entity mapping's; entities,
+        identifications and documents a screening step's; received, written, rejected, batches,
+        retries.transient, retries.throttled and adaptive.cuts a sink's.
+      enum:
+        - records
+        - refused
+        - conformed
+        - fragments
+        - merged_fragments
+        - entities
+        - identifications
+        - documents
+        - received
+        - written
+        - rejected
+        - batches
+        - retries.transient
+        - retries.throttled
+        - adaptive.cuts
+    RunCounterReason:
+      type: string
+      description: >
+        The start of a counter of one reason in RunOutcome.counters: the reason code follows it.
+        refused counts rows or subjects refused, skipped values left out, issues values kept with
+        an issue, and rejected records a sink's destination rejected.
+      enum: ["refused.", "skipped.", "issues.", "rejected."]
+      x-enum-varnames: [REFUSED, SKIPPED, ISSUES, REJECTED]
     ValidationResult:
       type: object
       additionalProperties: false
-      required: [spec_digest, execution_mode, backend, contains_cep]
+      required: [spec_digest, execution_mode, backend, backend_reason, contains_cep]
       properties:
         spec_digest:
           type: string
@@ -279,6 +376,10 @@ components:
           $ref: "#/components/schemas/ExecutionMode"
         backend:
           type: string
+          description: The runner the planner resolved for this pipeline (beam-flink-2.2, flink-2.2-cep or beam-spark-4.2).
+        backend_reason:
+          type: string
+          description: Why the planner chose that runner.
         contains_cep:
           type: boolean
     ErrorRecord:

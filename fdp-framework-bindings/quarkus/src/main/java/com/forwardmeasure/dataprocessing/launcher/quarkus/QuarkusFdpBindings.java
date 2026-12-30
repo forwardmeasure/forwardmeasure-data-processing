@@ -56,8 +56,11 @@ public class QuarkusFdpBindings {
 
   @Produces
   @ApplicationScoped
-  FdpPlanner fdpPlanner(SchemaResolver schemaResolver) {
-    return new FdpPlanner(schemaResolver);
+  FdpPlanner fdpPlanner(
+      SchemaResolver schemaResolver,
+      @ConfigProperty(name = "fdp.planner.spark-threshold-bytes", defaultValue = "1073741824")
+          long sparkThresholdBytes) {
+    return new FdpPlanner(schemaResolver, sparkThresholdBytes);
   }
 
   @Produces

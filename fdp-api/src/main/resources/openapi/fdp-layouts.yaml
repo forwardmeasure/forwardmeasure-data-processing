@@ -1,0 +1,142 @@
+openapi: 3.1.0
+info:
+  title: ForwardMeasure Data Processing layouts
+  version: 1.0.0
+  description: >-
+    The documents FDP reads as layouts: a source layout (how a file is laid out and what each
+    record is) and a record schema, the subset of JSON Schema 2020-12 FDP's layouts use. FDP's
+    readers take these models; a member FDP does not check is refused when a layout is read, so no
+    constraint is silently ignored.
+paths: {}
+components:
+  schemas:
+    LayoutSchema:
+      type: object
+      description: >-
+        A schema of a layout: JSON Schema 2020-12 keywords FDP checks, the annotations it keeps,
+        and OpenAPI's xml and contentMediaType, which place a record's fields in an XML element.
+        A keyword's meaning and its limits are those of TargetLayout and RecordSchema.
+      additionalProperties: false
+      properties:
+        $schema: {type: string}
+        $id: {type: string}
+        title: {type: string}
+        description: {type: string}
+        $comment: {type: string}
+        examples: {type: [array, "null"], items: {}}
+        format: {type: string}
+        type:
+          description: A type name, or a list of type names (one with "null").
+        enum: {type: [array, "null"], items: {}}
+        const: {}
+        items: {$ref: "#/components/schemas/LayoutSchema"}
+        properties:
+          type: [object, "null"]
+          additionalProperties: {$ref: "#/components/schemas/LayoutSchema"}
+        additionalProperties:
+          description: false, true, or the schema of every value of a map.
+        required: {type: [array, "null"], items: {type: string}}
+        minProperties: {type: integer}
+        oneOf: {type: [array, "null"], items: {$ref: "#/components/schemas/LayoutSchema"}}
+        pattern: {type: string}
+        minLength: {type: integer}
+        maxLength: {type: integer}
+        minimum: {type: number}
+        maximum: {type: number}
+        minItems: {type: integer}
+        maxItems: {type: integer}
+        xml: {$ref: "#/components/schemas/LayoutXml"}
+        contentMediaType: {type: string}
+    LayoutXml:
+      type: object
+      description: OpenAPI's xml object, as RecordSchema places a field in an XML record.
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        namespace: {type: string}
+        prefix: {type: string}
+        attribute: {type: boolean}
+        wrapped: {type: boolean}
+    SourceLayoutDocument:
+      type: object
+      description: A source layout, as SourceLayout reads it.
+      additionalProperties: false
+      required: [kind, metadata, encoding, framing, record]
+      properties:
+        apiVersion: {type: string}
+        kind: {type: string}
+        metadata: {$ref: "#/components/schemas/SourceLayoutMetadata"}
+        encoding: {$ref: "#/components/schemas/SourceLayoutEncoding"}
+        framing: {$ref: "#/components/schemas/SourceLayoutFraming"}
+        identity: {$ref: "#/components/schemas/SourceLayoutIdentity"}
+        unknown_fields:
+          description: drop, refuse, or a KeepUnknownFieldsIn.
+        record: {$ref: "#/components/schemas/LayoutSchema"}
+    SourceLayoutMetadata:
+      type: object
+      additionalProperties: false
+      required: [name, version]
+      properties:
+        name: {type: string}
+        version: {type: integer}
+    SourceLayoutEncoding:
+      type: object
+      additionalProperties: false
+      required: [charset]
+      properties:
+        charset: {type: string}
+        compression: {type: string}
+        bom: {type: string}
+    SourceLayoutFraming:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: {type: string}
+        delimited: {$ref: "#/components/schemas/DelimitedFraming"}
+        xml: {$ref: "#/components/schemas/XmlFraming"}
+    DelimitedFraming:
+      type: object
+      additionalProperties: false
+      required: [field_delimiter]
+      properties:
+        field_delimiter: {type: string}
+        record_terminator: {type: string}
+        header:
+          description: first_record, none, or a HeaderColumns.
+        duplicate_headers: {type: string}
+        quote: {type: [string, "null"]}
+        multi_line_records: {type: boolean}
+        null_literals:
+          type: [array, "null"]
+          items: {type: string}
+          description: The cell texts that mean no value; [] for none. Absent, an empty cell is.
+        trim: {type: string}
+        trailing_delimiter: {type: boolean}
+        end_of_file_marker: {type: [string, "null"]}
+    HeaderColumns:
+      type: object
+      description: A file without a header record, its columns named by the layout.
+      additionalProperties: false
+      required: [columns]
+      properties:
+        columns: {type: array, items: {type: string}}
+    XmlFraming:
+      type: object
+      additionalProperties: false
+      required: [record_element]
+      properties:
+        record_element: {type: string}
+        namespace: {type: string}
+    SourceLayoutIdentity:
+      type: object
+      additionalProperties: false
+      properties:
+        fields: {type: array, items: {type: string}}
+    KeepUnknownFieldsIn:
+      type: object
+      description: Unknown columns kept, as a map, in the named record field.
+      additionalProperties: false
+      required: [keep_in]
+      properties:
+        keep_in: {type: string}

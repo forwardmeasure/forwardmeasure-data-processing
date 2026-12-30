@@ -88,7 +88,11 @@ public class PipelineLaunchService {
             Map.of()));
     FdpExecutionPlan plan = planner.plan(spec);
     return new ValidationResult(
-        plan.specDigest(), plan.executionMode(), plan.loweringBackend(), plan.containsCep());
+        plan.specDigest(),
+        plan.executionMode(),
+        plan.loweringBackend(),
+        plan.backendReason(),
+        plan.containsCep());
   }
 
   @Transactional
@@ -135,8 +139,14 @@ public class PipelineLaunchService {
             spec.errors().output(),
             spec.errors().maxErrorRatio(),
             spec.errors().includeOffendingValue(),
+            spec.backend(),
+            plan.loweringBackend(),
             RunState.ACCEPTED,
-            "Admitted for " + plan.loweringBackend() + " (dispatch pending)");
+            "Admitted for "
+                + plan.loweringBackend()
+                + " ("
+                + plan.backendReason()
+                + "); dispatch pending");
     // Let PersistenceException propagate so the container rolls back the aborted PostgreSQL TX;
     // PipelineRunResource retries lookup in a fresh transaction via findExistingReplay(...).
     runs.persistAndFlush(created);
@@ -246,7 +256,11 @@ public class PipelineLaunchService {
         replayed);
   }
 
-  private static RunStatus toStatus(PipelineRunEntity e) {
+  /**
+   * The API view of a run. The outcome is given only once the run is terminal (design F12): a run
+   * still going has no outcome, and counts are never presented before they are final.
+   */
+  static RunStatus toStatus(PipelineRunEntity e) {
     OffsetDateTime created =
         e.getCreatedAt() == null ? OffsetDateTime.now(ZoneOffset.UTC) : e.getCreatedAt();
     OffsetDateTime updated = e.getUpdatedAt() == null ? created : e.getUpdatedAt();
@@ -260,7 +274,11 @@ public class PipelineLaunchService {
         e.getState(),
         e.getMessage(),
         created,
-        updated);
+        updated,
+        e.getBackend(),
+        e.isTerminal() && e.getOutcomeJson() != null
+            ? RunOutcomes.fromTerminationMessage(e.getOutcomeJson())
+            : null);
   }
 
   private static UUID parseUuid(String raw) {

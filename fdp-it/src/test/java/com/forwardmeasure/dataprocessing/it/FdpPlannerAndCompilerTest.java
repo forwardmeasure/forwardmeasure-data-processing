@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ErrorRecord;
@@ -169,7 +170,8 @@ class FdpPlannerAndCompilerTest {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 0.5, true),
                     2,
-                    yaml));
+                    yaml,
+                    Backend.AUTO));
     CompiledPipeline compiled =
         FdpCompiler.withBindings(FdpFileBindings.all(tempDir))
             .compile(plan, FdpFlinkRuntime.optionsFor(plan, "[local]", 5_000L));
@@ -249,7 +251,8 @@ class FdpPlannerAndCompilerTest {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 0.0, false),
                     1,
-                    "pipeline: { transforms: [] }")));
+                    "pipeline: { transforms: [] }",
+                    Backend.AUTO)));
 
     // Name > 256 chars
     assertThrows(
@@ -269,7 +272,8 @@ class FdpPlannerAndCompilerTest {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 0.0, false),
                     0,
-                    "pipeline: {}")));
+                    "pipeline: {}",
+                    Backend.AUTO)));
 
     // Error ratio > 1.0
     assertThrows(
@@ -284,7 +288,8 @@ class FdpPlannerAndCompilerTest {
                     DeliverySemantics.AT_LEAST_ONCE,
                     new ErrorPolicy("dlq", 1.5, false),
                     1,
-                    "pipeline: {}")));
+                    "pipeline: {}",
+                    Backend.AUTO)));
 
     // Malformed YAML translates BeamYamlException -> IllegalArgumentException (HTTP 400)
     assertThrows(
@@ -403,6 +408,7 @@ class FdpPlannerAndCompilerTest {
         DeliverySemantics.EXACTLY_ONCE,
         new ErrorPolicy("dlq", 0.05, true),
         2,
-        yaml);
+        yaml,
+        Backend.AUTO);
   }
 }

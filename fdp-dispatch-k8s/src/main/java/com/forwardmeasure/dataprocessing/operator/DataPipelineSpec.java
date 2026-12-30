@@ -1,5 +1,6 @@
 package com.forwardmeasure.dataprocessing.operator;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 
@@ -24,6 +25,15 @@ public class DataPipelineSpec {
   private double maxErrorRatio = 0.01;
   private boolean includeOffendingValue = false;
   private String pipelineYaml;
+
+  /** The runner the run's spec asked for: AUTO, FLINK or SPARK. */
+  private String requestedBackend = Backend.AUTO.name();
+
+  /**
+   * The runner the launcher resolved at admission (beam-flink-2.2, flink-2.2-cep, beam-spark-4.2):
+   * the operator and the runner run the pipeline there, whatever their own planning would choose.
+   */
+  private String loweringBackend;
 
   public String getRunId() {
     return runId;
@@ -175,5 +185,21 @@ public class DataPipelineSpec {
 
   public void setPipelineYaml(String pipelineYaml) {
     this.pipelineYaml = pipelineYaml;
+  }
+
+  public String getRequestedBackend() {
+    return requestedBackend;
+  }
+
+  public void setRequestedBackend(String requestedBackend) {
+    this.requestedBackend = requestedBackend;
+  }
+
+  public String getLoweringBackend() {
+    return loweringBackend;
+  }
+
+  public void setLoweringBackend(String loweringBackend) {
+    this.loweringBackend = loweringBackend;
   }
 }

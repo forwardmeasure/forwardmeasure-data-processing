@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.forwardmeasure.dataprocessing</groupId>
+    <artifactId>fdp-connectors</artifactId>
+    <version>${revision}</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>fdp-connectors-sinks</artifactId>
+  <name>forwardmeasure-data-processing :: Connectors :: Sinks</name>
+  <description>WriteWithConstraints: the generic sink engine (fixed writers, GroupIntoBatches batching, per-writer rate budget, adaptive slowdown, transient-only retry with a typed resumable failure, payload limits, error output, per-sink accounting) and its first sink kind, OpenSearch _bulk on the JDK HttpClient.</description>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-compiler</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-planner</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.beam</groupId>
+      <artifactId>beam-sdks-java-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+    <!-- sink.kind itineris: FollowTheMoney's model (edge schemata) and Itineris's generated Gremlin
+         and control-plane clients. TinkerPop is deliberately not a runtime dependency: its Gremlin
+         grammar needs ANTLR 4.9.1 and Spark 4's SQL parser needs 4.13, on the same worker path. -->
+    <dependency>
+      <groupId>com.forwardmeasure.core</groupId>
+      <artifactId>forwardmeasure-core-followthemoney</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.itineris</groupId>
+      <artifactId>forwardmeasure-itineris-gremlin-models</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.itineris</groupId>
+      <artifactId>forwardmeasure-itineris-gremlin-client-apachehttp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.itineris</groupId>
+      <artifactId>forwardmeasure-itineris-control-plane-models</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.itineris</groupId>
+      <artifactId>forwardmeasure-itineris-control-plane-client-apachehttp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.beam</groupId>
+      <artifactId>beam-runners-direct-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- The fake Itineris reads every binding with TinkerPop's own GraphSON 3 mapper and runs every
+         query the sink sends with Itineris's own parser on TinkerGraph. -->
+    <dependency>
+      <groupId>com.forwardmeasure.itineris</groupId>
+      <artifactId>forwardmeasure-itineris-gremlin-language</artifactId>
+      <scope>test</scope>
+      <!-- As for tinkergraph-gremlin below. -->
+      <exclusions>
+        <exclusion>
+          <groupId>com.carrotsearch</groupId>
+          <artifactId>hppc</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.slf4j</groupId>
+          <artifactId>jcl-over-slf4j</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.github.ben-manes.caffeine</groupId>
+          <artifactId>caffeine</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.tinkerpop</groupId>
+      <artifactId>tinkergraph-gremlin</artifactId>
+      <scope>test</scope>
+      <!-- Not used by TinkerGraph or the gremlin-lang parser: hppc is referenced by no class of
+           gremlin-core or tinkergraph-gremlin, caffeine only by the JSR-223 script engine's cache,
+           which the tests never create. Excluded rather than pinned for every FDP module. -->
+      <exclusions>
+        <exclusion>
+          <groupId>com.carrotsearch</groupId>
+          <artifactId>hppc</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>org.slf4j</groupId>
+          <artifactId>jcl-over-slf4j</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>com.github.ben-manes.caffeine</groupId>
+          <artifactId>caffeine</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+  </dependencies>
+</project>

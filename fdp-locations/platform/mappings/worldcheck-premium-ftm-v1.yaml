@@ -1,0 +1,183 @@
+# World-Check Premium to FollowTheMoney 4.13 entities, version 1: the queries of an EntityMapping
+# step (design 3.3.1). A pipeline references this file with its SHA-256:
+#
+#   - type: EntityMapping
+#     input: {wc: ReadWorldCheck}
+#     config:
+#       mapping: {uri: "location://platform/mappings/worldcheck-premium-ftm-v1.yaml", sha256: "..."}
+#       layout: {uri: "location://platform/layouts/ftm-entity-v1.json", sha256: "..."}
+#       error_handling: {output: refused}
+#
+# The input is read with location://platform/layouts/worldcheck-premium-v1.yaml. Every record makes
+# one subject entity: a Person when World-Check says the record is a person's, otherwise the
+# schema fdp.worldcheck@1 gives its categories (Organization, Vessel, Airplane, Address, Territory,
+# UserAccount). Each LINKED TO and COMPANIES value makes an UnknownLink between two subjects. Each
+# issued identifier (PASSPORTS, IDENTIFICATION NUMBERS, SSN) makes a Passport or Identification
+# entity whose holder is the subject, profiled {kind: identifier, subtype: <catalogue scheme>},
+# with the scheme and issuer World-Check's identifier table gives (fdp.worldcheck@1). A value
+# FollowTheMoney has no property for is kept under the entity's extensions, under the name of the
+# screening document field it fills where there is one (ScreeningDocuments); the whole record is
+# kept in source_data. A ScreeningDocuments step that makes Entity Intelligence's screening
+# documents from these entities takes countries from extensions only (extensions_only: [countries]):
+# FollowTheMoney's country also has the countries of the record's LOCATIONS.
+dataset: worldcheck
+functions: [fdp.worldcheck@1]
+queries:
+  - input: wc
+    where: "wc_class(t.`E/I`, t.`CATEGORY`) = 'person'"
+    entities:
+      person:
+        schema: Person
+        keys: [UID]
+        key_literal: subject
+        profile: {kind: person}
+        properties:
+          name: {columns: [FIRST NAME, LAST NAME], join: " ", required: true}
+          firstName: {column: FIRST NAME}
+          lastName: {column: LAST NAME}
+          alias: {sql: "split_values(COALESCE(t.`ALIASES`, '') || ';' || COALESCE(t.`ALTERNATIVE SPELLING`, ''), ';')"}
+          weakAlias: {column: LOW QUALITY ALIASES, split: ";"}
+          title: {column: TITLE}
+          position: {column: POSITION}
+          birthDate:
+            sql: "dates_of(COALESCE(t.`DOB`, '') || ';' || COALESCE(t.`DOBS`, ''), ';', 'yyyy/MM/dd')"
+            unresolved_reason: unparsed_date
+          birthPlace: {column: PLACE OF BIRTH}
+          gender: {sql: "values_of(ARRAY[wc_gender(t.`E/I`)])"}
+          citizenship: {column: CITIZENSHIP, country: {split: ";"}}
+          country: {sql: "wc_countries(t.`COUNTRIES`, t.`LOCATIONS`)", unresolved_reason: unresolved_country}
+          address: {column: LOCATIONS, split: ";"}
+          # The numbers of the record's Passport and Identification entities whose scheme the
+          # catalogue crosswalks to the property; masked and unmapped entries are issues.
+          passportNumber:
+            sql: "wc_identifier_values(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`, 'passportNumber')"
+          idNumber:
+            sql: "wc_identifier_values(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`, 'idNumber')"
+          topics: {sql: "wc_topics(t.`CATEGORY`, t.`SPECIAL INTEREST CATEGORIES`)", unresolved_reason: no_ftm_topic}
+          keywords: {column: KEYWORDS, split: "~"}
+          notes: {column: FURTHER INFORMATION}
+          sourceUrl: {sql: "wc_urls(t.`EXTERNAL SOURCES`)", unresolved_reason: not_a_url}
+          createdAt: {column: ENTERED, date: {format: yyyy/MM/dd}}
+          modifiedAt: {column: UPDATED, date: {format: yyyy/MM/dd}}
+        extensions:
+          uid: {column: UID}
+          listing_categories: {sql: "wc_listing_categories(t.`CATEGORY`)"}
+          source_categories: {column: CATEGORY, split: ";"}
+          source_subcategories: {column: SUB-CATEGORY, split: ";"}
+          age: {column: AGE}
+          age_as_of_date: {column: AGE DATE (AS OF DATE), date: {format: yyyy/MM/dd}}
+          deceased: {column: DECEASED}
+          pep_roles: {column: PEP ROLES, split: "~"}
+          pep_status: {column: PEP STATUS}
+          special_interest_categories: {column: SPECIAL INTEREST CATEGORIES, split: ";"}
+          identification_numbers: {column: IDENTIFICATION NUMBERS, split: ";"}
+          update_category: {column: UPDATE CATEGORY}
+          editor: {column: EDITOR}
+          linked_record_ids: {column: LINKED TO, split: ";"}
+          company_ids: {column: COMPANIES, split: ";"}
+          countries: {column: COUNTRIES, country: {split: ";"}}
+          locations: {sql: "wc_locations(t.`LOCATIONS`)"}
+          categories: {sql: "wc_screening_categories(t.`SPECIAL INTEREST CATEGORIES`)"}
+          external_sources: {sql: "wc_source_urls(t.`EXTERNAL SOURCES`)"}
+          external_source_domains: {sql: "wc_source_domains(t.`EXTERNAL SOURCES`)"}
+  - input: wc
+    # Every record that is not a person's, and every record World-Check's indicator and categories
+    # cannot classify, which wc_schema refuses with the reason.
+    where: "wc_class(t.`E/I`, t.`CATEGORY`) = 'other'"
+    entities:
+      other:
+        schema: {sql: "wc_schema(t.`E/I`, t.`CATEGORY`)"}
+        keys: [UID]
+        key_literal: subject
+        profile:
+          kind: {sql: "wc_kind(t.`E/I`, t.`CATEGORY`)"}
+          subtype: {sql: "wc_subtype(t.`E/I`, t.`CATEGORY`)"}
+        # Properties every possible schema has (FollowTheMoney's Thing), and the identifiers of a
+        # vessel or an aircraft, which are its own properties: each is empty unless the record's
+        # schema has the property (wc_asset_identifier_values). The rest are extensions.
+        properties:
+          imoNumber: {sql: "wc_asset_identifier_values(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`, t.`CATEGORY`, 'imoNumber')"}
+          mmsi: {sql: "wc_asset_identifier_values(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`, t.`CATEGORY`, 'mmsi')"}
+          registrationNumber: {sql: "wc_asset_identifier_values(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`, t.`CATEGORY`, 'registrationNumber')"}
+          serialNumber: {sql: "wc_asset_identifier_values(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`, t.`CATEGORY`, 'serialNumber')"}
+          name: {column: LAST NAME, required: true}
+          alias: {sql: "split_values(COALESCE(t.`ALIASES`, '') || ';' || COALESCE(t.`ALTERNATIVE SPELLING`, ''), ';')"}
+          weakAlias: {column: LOW QUALITY ALIASES, split: ";"}
+          country: {sql: "wc_countries(t.`COUNTRIES`, t.`LOCATIONS`)", unresolved_reason: unresolved_country}
+          address: {column: LOCATIONS, split: ";"}
+          topics: {sql: "wc_topics(t.`CATEGORY`, t.`SPECIAL INTEREST CATEGORIES`)", unresolved_reason: no_ftm_topic}
+          keywords: {column: KEYWORDS, split: "~"}
+          notes: {column: FURTHER INFORMATION}
+          sourceUrl: {sql: "wc_urls(t.`EXTERNAL SOURCES`)", unresolved_reason: not_a_url}
+          createdAt: {column: ENTERED, date: {format: yyyy/MM/dd}}
+          modifiedAt: {column: UPDATED, date: {format: yyyy/MM/dd}}
+        extensions:
+          uid: {column: UID}
+          listing_categories: {sql: "wc_listing_categories(t.`CATEGORY`)"}
+          source_categories: {column: CATEGORY, split: ";"}
+          source_subcategories: {column: SUB-CATEGORY, split: ";"}
+          age: {column: AGE}
+          age_as_of_date: {column: AGE DATE (AS OF DATE), date: {format: yyyy/MM/dd}}
+          deceased: {column: DECEASED}
+          pep_roles: {column: PEP ROLES, split: "~"}
+          pep_status: {column: PEP STATUS}
+          special_interest_categories: {column: SPECIAL INTEREST CATEGORIES, split: ";"}
+          identification_numbers: {column: IDENTIFICATION NUMBERS, split: ";"}
+          update_category: {column: UPDATE CATEGORY}
+          editor: {column: EDITOR}
+          linked_record_ids: {column: LINKED TO, split: ";"}
+          company_ids: {column: COMPANIES, split: ";"}
+          countries: {column: COUNTRIES, country: {split: ";"}}
+          locations: {sql: "wc_locations(t.`LOCATIONS`)"}
+          categories: {sql: "wc_screening_categories(t.`SPECIAL INTEREST CATEGORIES`)"}
+          external_sources: {sql: "wc_source_urls(t.`EXTERNAL SOURCES`)"}
+          external_source_domains: {sql: "wc_source_domains(t.`EXTERNAL SOURCES`)"}
+          passports: {column: PASSPORTS, split: ";"}
+          citizenship: {column: CITIZENSHIP, country: {split: ";"}}
+          position: {column: POSITION}
+          title: {column: TITLE}
+          place_of_birth: {column: PLACE OF BIRTH}
+          dates:
+            sql: "dates_of(COALESCE(t.`DOB`, '') || ';' || COALESCE(t.`DOBS`, ''), ';', 'yyyy/MM/dd')"
+            unresolved_reason: unparsed_date
+  - input: wc
+    entities:
+      linked:
+        schema: UnknownLink
+        keys: [UID, linked_uid]
+        explode: {column: LINKED TO, split: ";", as: linked_uid}
+        profile: {kind: relationship, subtype: associated_with}
+        properties:
+          subject: {entity: person, keys: [UID]}
+          object: {entity: person, keys: [linked_uid]}
+          role: {literal: linked_to}
+      company:
+        schema: UnknownLink
+        keys: [UID, company_uid]
+        explode: {column: COMPANIES, split: ";", as: company_uid}
+        profile: {kind: relationship, subtype: associated_with}
+        properties:
+          subject: {entity: person, keys: [UID]}
+          object: {entity: person, keys: [company_uid]}
+          role: {literal: company}
+  # Issued identifiers as FtM Identification entities, for entities FtM lets hold them
+  # (Identification.holder is a LegalEntity: people and organizations). A vessel's or an
+  # aircraft's identifiers are its own properties (the block "other" above).
+  - input: wc
+    where: "wc_identification_holder(t.`E/I`, t.`CATEGORY`)"
+    entities:
+      identification:
+        schema: {sql: "item_values(ARRAY[x.`ident`], 'schema')"}
+        keys: [UID, ident]
+        explode:
+          sql: "wc_identifiers(t.`PASSPORTS`, t.`IDENTIFICATION NUMBERS`, t.`SSN`, t.`CITIZENSHIP`, t.`E/I`)"
+          as: ident
+        profile:
+          kind: identifier
+          subtype: {sql: "item_values(ARRAY[x.`ident`], 'scheme')"}
+        properties:
+          holder: {entity: person, keys: [UID]}
+          number: {sql: "item_values(ARRAY[x.`ident`], 'number')"}
+          country: {sql: "item_values(ARRAY[x.`ident`], 'country')"}
+          authority: {sql: "item_values(ARRAY[x.`ident`], 'authority')"}
+          type: {sql: "item_values(ARRAY[x.`ident`], 'type')"}

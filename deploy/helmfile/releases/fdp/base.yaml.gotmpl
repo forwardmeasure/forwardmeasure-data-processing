@@ -79,6 +79,7 @@ launcher:
     enabled: {{ dig "dispatch" "enabled" false .Values }}
     namespace: {{ .Values.namespace | quote }}
     runnerImage: {{ ternary (printf "%s@%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.digest) (printf "%s:%s" .Values.imageVersions.flink.repository .Values.imageVersions.flink.tag) (ne (default "" .Values.imageVersions.flink.digest) "") | quote }}
+    sparkRunnerImage: {{ ternary (printf "%s@%s" .Values.imageVersions.spark.repository .Values.imageVersions.spark.digest) (printf "%s:%s" .Values.imageVersions.spark.repository .Values.imageVersions.spark.tag) (ne (default "" .Values.imageVersions.spark.digest) "") | quote }}
     pollInterval: {{ dig "dispatch" "pollInterval" "PT2S" .Values | quote }}
     batchSize: {{ dig "dispatch" "batchSize" 20 .Values }}
   {{- if $useCloudSqlProxy }}
@@ -164,3 +165,11 @@ runners:
       pathStyleAccess: {{ .Values.runners.spark.s3.pathStyleAccess }}
       sslEnabled: {{ .Values.runners.spark.s3.sslEnabled }}
       existingSecret: {{ .Values.runners.spark.s3.existingSecret | quote }}
+
+# Each tenant's run credentials (secret://opensearch/*, secret://itineris/*): the platform delivers
+# <namePrefix><tenant id>-<folder> into this namespace, and the operator mounts a tenant's only in the
+# pods of that tenant's runs.
+runSecrets:
+  namePrefix: {{ .Values.platform.secrets.dataProcessingRuns.namePrefix | quote }}
+  mountPath: {{ .Values.runSecrets.mountPath | quote }}
+  folders: {{ toJson .Values.platform.secrets.dataProcessingRuns.folders }}

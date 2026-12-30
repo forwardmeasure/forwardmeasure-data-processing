@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.RunState;
@@ -36,6 +37,8 @@ final class ScheduledPipelineRunDispatcherTest {
             "dlq",
             0.0,
             false,
+            Backend.AUTO,
+            "beam-flink-2.2",
             RunState.ACCEPTED,
             "accepted");
     run.recordDispatched("DataPipeline", "dp-1", "uid-1", "job-1");
@@ -84,7 +87,9 @@ final class ScheduledPipelineRunDispatcherTest {
     assertEquals(1, flushed.get());
     assertEquals(RunState.SUCCEEDED, run.getState());
     assertEquals(PipelineRunEntity.DispatchState.STOPPED, run.getDispatchState());
-    assertEquals("Job completed", run.getMessage());
+    assertEquals(
+        "Job completed; no run outcome: the cluster reported no termination message",
+        run.getMessage());
   }
 
   @Test

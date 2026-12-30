@@ -1,0 +1,240 @@
+openapi: 3.1.0
+info:
+  title: FDP function packs' tables and items
+  version: 1.0.0
+  description: >-
+    The tables FDP's function packs ship with (read once, each pinned by its SHA-256) and the items
+    their functions write as JSON text, which a mapping reads with item_values. A pack reads and
+    writes them only through these records.
+paths: {}
+components:
+  schemas:
+    WorldCheckTable:
+      description: World-Check's classification table (packs/worldcheck/worldcheck-v1.json).
+      type: object
+      additionalProperties: false
+      required:
+        [person_indicators, entity_indicator, entity_profile, categories, schemas, special_interest_topics]
+      properties:
+        about:
+          type: string
+        person_indicators:
+          description: The E/I indicator values that make a record a person's.
+          type: array
+          items: {type: string, minLength: 1}
+        entity_indicator:
+          type: string
+          minLength: 1
+        entity_profile:
+          description: The catalogue profile (kind or kind/subtype) of an entity's record.
+          type: string
+          minLength: 1
+        categories:
+          description: Each World-Check category, by its name.
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/WorldCheckCategory"
+        schemas:
+          description: The FollowTheMoney schema of each catalogue profile.
+          type: object
+          additionalProperties: {type: string, minLength: 1}
+        special_interest_topics:
+          description: The topics of each special-interest category, by its name.
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
+    WorldCheckCategory:
+      type: object
+      additionalProperties: false
+      required: [listing_category]
+      properties:
+        listing_category:
+          type: string
+          minLength: 1
+        profile:
+          description: The catalogue profile a record of this category is, when the category says.
+          type: string
+        person:
+          type: boolean
+          default: false
+        topics:
+          type: array
+          default: []
+          items: {type: string}
+    WorldCheckIdentifierTable:
+      description: World-Check's identifier table (packs/worldcheck/worldcheck-identifiers-v1.json).
+      type: object
+      additionalProperties: false
+      required: [columns, labels]
+      properties:
+        profile_mismatch:
+          $ref: "#/components/schemas/IdentifierRule"
+        columns:
+          description: The rule of each identifier column.
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/IdentifierRule"
+        labels:
+          description: The rule of each {LABEL} of an identification entry.
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/IdentifierLabel"
+    IdentifierRule:
+      type: object
+      additionalProperties: false
+      required: [scheme]
+      properties:
+        scheme:
+          type: string
+          minLength: 1
+        issuer:
+          type: string
+        issuer_from:
+          description: The record column the issuer comes from, when the rule names none.
+          type: string
+        issuer_from_label:
+          type: boolean
+          default: false
+        masked:
+          $ref: "#/components/schemas/IdentifierRule"
+    IdentifierLabel:
+      description: >-
+        A label's rule: one rule (scheme and issuer), or one rule for a person's record and one for
+        an entity's.
+      type: object
+      additionalProperties: false
+      x-java-check: com.forwardmeasure.dataprocessing.transforms.packs.PackTableChecks.identifierLabel
+      properties:
+        scheme:
+          type: string
+          minLength: 1
+        issuer:
+          type: string
+        issuer_from:
+          type: string
+        person:
+          $ref: "#/components/schemas/IdentifierRule"
+        entity:
+          $ref: "#/components/schemas/IdentifierRule"
+    OfacTable:
+      description: OFAC's table (packs/ofac/ofac-v1.json).
+      type: object
+      additionalProperties: false
+      required: [authority, authority_country, entry_types, null_entry_type, remark_labels, id_types, unmapped_prefixes, other_id_types]
+      properties:
+        description:
+          type: string
+        authority:
+          type: string
+          minLength: 1
+        authority_country:
+          type: string
+          minLength: 1
+        entry_types:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/OfacEntryType"
+        null_entry_type:
+          type: string
+          minLength: 1
+        remark_labels:
+          type: object
+          additionalProperties: {type: string}
+        id_types:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/OfacIdType"
+        unmapped_prefixes:
+          type: object
+          additionalProperties: {type: string}
+        other_id_types:
+          type: array
+          items: {type: string}
+    OfacEntryType:
+      type: object
+      additionalProperties: false
+      required: [schema, kind]
+      properties:
+        schema: {type: string, minLength: 1}
+        kind: {type: string, minLength: 1}
+        subtype: {type: string, minLength: 1}
+    OfacIdType:
+      type: object
+      additionalProperties: false
+      required: [property]
+      properties:
+        property: {type: string, minLength: 1}
+        transform:
+          description: How the value is read before it is kept.
+          type: string
+          enum: [gender, imo, date, country]
+          x-java-enum: OfacTransform
+        scheme: {type: string}
+        authority: {type: string}
+        issuer: {type: string}
+        parenthesis:
+          description: What a value's trailing parenthesis names, which is kept as this member.
+          type: string
+          enum: [authority]
+          x-java-enum: OfacParenthesis
+    IdentificationItem:
+      description: >-
+        An identity document or registration a pack's function writes, one JSON text per item, as a
+        FollowTheMoney Identification or Passport: its members are FollowTheMoney's property names,
+        which a mapping reads with item_values and item_parts.
+      type: object
+      additionalProperties: false
+      required: [schema, scheme, number, type]
+      properties:
+        schema:
+          type: string
+          enum: [Identification, Passport]
+          x-java-enum: IdentificationSchema
+        scheme:
+          description: The catalogue's identifier scheme.
+          type: string
+          minLength: 1
+        number: {type: string, minLength: 1}
+        type:
+          description: The label the source gave the identifier.
+          type: string
+        country:
+          description: The issuing country, as a lower-case ISO 3166-1 alpha-2 code.
+          type: string
+        country_unresolved:
+          description: The issuing country as the source stated it, when it names no one country.
+          type: string
+        authority: {type: string}
+        startDate: {type: string}
+        startDate_unresolved: {type: string}
+        endDate: {type: string}
+        endDate_unresolved: {type: string}
+    LocationItem:
+      description: A screening document's location, one JSON text per item.
+      type: object
+      additionalProperties: false
+      properties:
+        country_name: {type: string}
+        country_code:
+          description: The ISO 3166-1 alpha-2 code, upper case.
+          type: string
+        city: {type: string}
+        state_or_province: {type: string}
+    OfacIdItem:
+      description: One identifier of an OFAC record (an idList item), as the OFAC layouts read it.
+      type: object
+      properties:
+        idType: {type: string}
+        idNumber: {type: string}
+        idCountry: {type: string}
+        issueDate: {type: string}
+        expirationDate: {type: string}
+    OfacAkaItem:
+      description: One alias of an OFAC record (an akaList item), as the OFAC layouts read it.
+      type: object
+      properties:
+        type: {type: string}
+        category: {type: string}
+        firstName: {type: string}
+        lastName: {type: string}

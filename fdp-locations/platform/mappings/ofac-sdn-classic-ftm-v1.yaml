@@ -1,0 +1,154 @@
+# OFAC SDN list, classic delimited format, to FollowTheMoney 4.13 entities, version 1: the
+# queries of an EntityMapping step (design 3.3.1). The pipeline reads the four classic files with
+# their layouts (location://platform/layouts/ofac-*-classic-v1.yaml), then a Sql step joins each
+# SDN row to the rest of its remark in SDN_COMMENTS and parses the whole remark once:
+#
+#   - type: Sql
+#     name: JoinRemarks
+#     input: {sdn: ReadSdn, comments: ReadComments}
+#     config:
+#       functions: [fdp.ofac@1]
+#       query: >-
+#         SELECT s.*, NULLIF(COALESCE(s.Remarks, '') || COALESCE(c.Remarks_Extended, ''), '')
+#         AS remarks, ofac_remarks(COALESCE(s.Remarks, '') || COALESCE(c.Remarks_Extended, ''))
+#         AS items FROM sdn AS s LEFT JOIN comments AS c ON s.ent_num = c.ent_num
+#   - type: EntityMapping
+#     input: {sdn: JoinRemarks, alt: ReadAlt, add: ReadAdd}
+#     config:
+#       mapping: {uri: "location://platform/mappings/ofac-sdn-classic-ftm-v1.yaml", sha256: "..."}
+#       layout: {uri: "location://platform/layouts/ftm-entity-v1.json", sha256: "..."}
+#       error_handling: {output: refused}
+#
+# Every SDN row makes one entry entity (Person, Organization, Vessel or Airplane, by its type)
+# and one Sanction. ALT rows add their strong aliases to the entry, and ADD rows its addresses, as
+# fragments keyed by ent_num with the entry's key literal, so they have the entry's id and are
+# merged into it. The remark's identifiers fill the
+# properties the entry's schema has; the rest are kept under extensions. The same entries read from
+# the XML file (ofac-sdn-xml-ftm-v1.yaml) have the same ids. Names are kept as each format writes
+# them: the classic files write an individual's name and aliases LAST, First; the XML file has
+# first and last names apart, joined here First LAST.
+# An entry that FtM lets hold identification documents (a person or an organization) also gets one
+# Passport or Identification entity per identifier whose OFAC type is a catalogue scheme, held by
+# the entry, profiled {kind: identifier, subtype: <scheme>}, with its issuing country (the one OFAC
+# states, else the one the type fixes), register, OFAC's type, and issue and expiry dates
+# (fdp.ofac@1 ofac_identifiers). The numbers also stay in the entry's own properties.
+dataset: ofac_sdn
+functions: [fdp.ofac@1]
+queries:
+  - input: sdn
+    entities:
+      entry:
+        schema: {sql: "ofac_schema(t.SDN_Type)"}
+        keys: [ent_num]
+        key_literal: entry
+        profile:
+          kind: {sql: "ofac_kind(t.SDN_Type)"}
+          subtype: {sql: "ofac_subtype(t.SDN_Type)"}
+        properties:
+          name: {column: SDN_Name, required: true}
+          firstName: {sql: "values_of(ARRAY[CASE WHEN t.SDN_Type = 'individual' THEN ofac_name_part(t.SDN_Name, 'first') END])"}
+          lastName: {sql: "values_of(ARRAY[CASE WHEN t.SDN_Type = 'individual' THEN ofac_name_part(t.SDN_Name, 'last') END])"}
+          title: {sql: "values_of(ARRAY[CASE WHEN t.SDN_Type = 'individual' THEN t.Title END])"}
+          weakAlias: {sql: "ofac_facts(t.items, 'alias')"}
+          previousName: {sql: "ofac_facts(t.items, 'previous_name')"}
+          birthDate: {sql: "ofac_dates(ofac_facts(t.items, 'birth_date'))", unresolved_reason: unparsed_date}
+          birthPlace: {sql: "ofac_facts(t.items, 'birth_place')"}
+          nationality: {sql: "ofac_countries(join_values(';', ofac_facts(t.items, 'nationality')), ';')", unresolved_reason: unresolved_country}
+          citizenship: {sql: "ofac_countries(join_values(';', ofac_facts(t.items, 'citizenship')), ';')", unresolved_reason: unresolved_country}
+          passportNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'passportNumber')", unresolved_reason: unparsed_identifier}
+          idNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'idNumber')", unresolved_reason: unparsed_identifier}
+          socialSecurityNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'socialSecurityNumber')", unresolved_reason: unparsed_identifier}
+          taxNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'taxNumber')", unresolved_reason: unparsed_identifier}
+          vatCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'vatCode')", unresolved_reason: unparsed_identifier}
+          registrationNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'registrationNumber')", unresolved_reason: unparsed_identifier}
+          ogrnCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'ogrnCode')", unresolved_reason: unparsed_identifier}
+          licenseNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'licenseNumber')", unresolved_reason: unparsed_identifier}
+          uscCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'uscCode')", unresolved_reason: unparsed_identifier}
+          leiCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'leiCode')", unresolved_reason: unparsed_identifier}
+          giiNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'giiNumber')", unresolved_reason: unparsed_identifier}
+          swiftBic: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'swiftBic')", unresolved_reason: unparsed_identifier}
+          dunsCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'dunsCode')", unresolved_reason: unparsed_identifier}
+          bikCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'bikCode')", unresolved_reason: unparsed_identifier}
+          isinCode: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'isinCode')", unresolved_reason: unparsed_identifier}
+          ticker: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'ticker')", unresolved_reason: unparsed_identifier}
+          website: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'website')", unresolved_reason: unparsed_identifier}
+          email: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'email')", unresolved_reason: unparsed_identifier}
+          phone: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'phone')", unresolved_reason: unparsed_identifier}
+          gender: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'gender')", unresolved_reason: unparsed_identifier}
+          incorporationDate: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'incorporationDate')", unresolved_reason: unparsed_identifier}
+          legalForm: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'legalForm')", unresolved_reason: unparsed_identifier}
+          imoNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'imoNumber')", unresolved_reason: unparsed_identifier}
+          mmsi: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'mmsi')", unresolved_reason: unparsed_identifier}
+          buildDate: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'buildDate')", unresolved_reason: unparsed_identifier}
+          pastFlags: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'pastFlags')", unresolved_reason: unparsed_identifier}
+          pastTypes: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'pastTypes')", unresolved_reason: unparsed_identifier}
+          model: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'model')", unresolved_reason: unparsed_identifier}
+          serialNumber: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'serialNumber')", unresolved_reason: unparsed_identifier}
+          jurisdiction: {sql: "ofac_ids(t.items, ofac_schema(t.SDN_Type), 'jurisdiction')", unresolved_reason: unparsed_identifier}
+          callSign: {column: Call_Sign}
+          type: {column: Vess_type}
+          tonnage: {column: Tonnage}
+          grossRegisteredTonnage: {column: GRT}
+          flag: {sql: "ofac_countries(t.Vess_flag, CAST(NULL AS VARCHAR))", unresolved_reason: unresolved_country}
+          program: {sql: "ofac_programs(t.Program)"}
+          topics: {literal: sanction}
+          notes: {column: remarks}
+        extensions:
+          ent_num: {column: ent_num}
+          sdn_type: {column: SDN_Type}
+          other_ids: {sql: "ofac_other_ids(t.items, ofac_schema(t.SDN_Type))"}
+          crypto_wallets: {sql: "ofac_wallets(t.items)"}
+          linked_to: {sql: "ofac_facts(t.items, 'linked_to')"}
+          vessel_owner: {column: Vess_owner}
+      identification:
+        schema: {sql: "item_values(ARRAY[x.`ident`], 'schema')"}
+        keys: [ent_num, ident]
+        explode:
+          sql: "ofac_identifiers(t.items, ofac_schema(t.SDN_Type))"
+          as: ident
+        profile:
+          kind: identifier
+          subtype: {sql: "item_values(ARRAY[x.`ident`], 'scheme')"}
+        properties:
+          holder: {entity: entry, keys: [ent_num]}
+          number: {sql: "item_values(ARRAY[x.`ident`], 'number')"}
+          country: {sql: "item_parts(ARRAY[x.`ident`], 'country', 'country_unresolved')", unresolved_reason: unresolved_country}
+          authority: {sql: "item_values(ARRAY[x.`ident`], 'authority')"}
+          type: {sql: "item_values(ARRAY[x.`ident`], 'type')"}
+          startDate: {sql: "item_parts(ARRAY[x.`ident`], 'startDate', 'startDate_unresolved')", unresolved_reason: unparsed_date}
+          endDate: {sql: "item_parts(ARRAY[x.`ident`], 'endDate', 'endDate_unresolved')", unresolved_reason: unparsed_date}
+      sanction:
+        schema: Sanction
+        profile: {kind: fact, subtype: sanction_programme}
+        keys: [ent_num]
+        key_literal: sanction
+        properties:
+          entity: {entity: entry, keys: [ent_num]}
+          authority: {literal: Office of Foreign Assets Control}
+          authorityId: {column: ent_num}
+          country: {literal: us}
+          program: {sql: "ofac_programs(t.Program)"}
+  - input: alt
+    entities:
+      entry_aliases:
+        fragment: true
+        schema: Thing
+        keys: [ent_num]
+        key_literal: entry
+        properties:
+          alias: {sql: "values_of(ARRAY[CASE WHEN t.alt_type IN ('aka', 'nka') THEN t.alt_name END])"}
+          previousName: {sql: "values_of(ARRAY[CASE WHEN t.alt_type = 'fka' THEN t.alt_name END])"}
+        extensions:
+          alias_remarks: {column: alt_remarks}
+  - input: add
+    entities:
+      entry_addresses:
+        fragment: true
+        schema: Thing
+        keys: [ent_num]
+        key_literal: entry
+        properties:
+          address: {columns: [Address, City_State_Province_Postal, Country], join: ", "}
+          country: {sql: "ofac_countries(t.Country, CAST(NULL AS VARCHAR))", unresolved_reason: unresolved_country}
+        extensions:
+          address_remarks: {column: Add_remarks}

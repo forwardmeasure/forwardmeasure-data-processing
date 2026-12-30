@@ -3,6 +3,7 @@ package com.forwardmeasure.dataprocessing.launcher.micronaut;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ErrorRecord;
@@ -11,6 +12,7 @@ import com.forwardmeasure.dataprocessing.api.FdpProblems;
 import com.forwardmeasure.dataprocessing.api.LaunchRequest;
 import com.forwardmeasure.dataprocessing.api.PipelineSpec;
 import com.forwardmeasure.dataprocessing.api.RunAccepted;
+import com.forwardmeasure.dataprocessing.api.RunOutcome;
 import com.forwardmeasure.dataprocessing.api.RunState;
 import com.forwardmeasure.dataprocessing.api.RunStatus;
 import com.forwardmeasure.dataprocessing.api.ValidationResult;
@@ -22,6 +24,7 @@ import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +44,9 @@ class MicronautSerdeMetadataTest {
             RunAccepted.class,
             RunStatus.class,
             ValidationResult.class,
-            ErrorRecord.class)) {
+            ErrorRecord.class,
+            Backend.class,
+            RunOutcome.class)) {
       assertNotNull(BeanIntrospection.getIntrospection(type), "Missing introspection for " + type);
     }
 
@@ -57,7 +62,8 @@ class MicronautSerdeMetadataTest {
               DeliverySemantics.EXACTLY_ONCE,
               new ErrorPolicy("dlq", 0.01, true),
               2,
-              "pipeline:\n  transforms: []\n");
+              "pipeline:\n  transforms: []\n",
+              Backend.SPARK);
       LaunchRequest req = new LaunchRequest("corr-1", spec);
       String json = mapper.writeValueAsString(req);
       LaunchRequest decoded = mapper.readValue(json, LaunchRequest.class);
@@ -74,6 +80,15 @@ class MicronautSerdeMetadataTest {
               false);
       assertEquals(
           accepted, mapper.readValue(mapper.writeValueAsString(accepted), RunAccepted.class));
+
+      RunOutcome outcome =
+          new RunOutcome(
+              "DONE",
+              "beam-spark-4.2",
+              Map.of("fdp", Map.of("records_read", 12L, "records_written", 11L)),
+              false,
+              null);
+      assertEquals(outcome, mapper.readValue(mapper.writeValueAsString(outcome), RunOutcome.class));
 
       Problem problem = FdpProblems.notFound("run-123", UUID.randomUUID());
       String problemJson = mapper.writeValueAsString(problem);

@@ -11,6 +11,7 @@ import com.forwardmeasure.authzen.AuthorizationDeniedException;
 import com.forwardmeasure.authzen.AuthorizationRequest;
 import com.forwardmeasure.authzen.AuthorizationService;
 import com.forwardmeasure.core.identifiers.TenantId;
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -184,7 +185,8 @@ class PostgresLauncherJpaAndJdbcIT {
                 DeliverySemantics.AT_LEAST_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
                 2,
-                SIMPLE_YAML);
+                SIMPLE_YAML,
+                Backend.AUTO);
         assertThrows(
             IllegalArgumentException.class,
             () -> service.admit(tenantA, new LaunchRequest("corr-wrong-tenant", wrongBodyTenant)));
@@ -198,7 +200,8 @@ class PostgresLauncherJpaAndJdbcIT {
                 DeliverySemantics.AT_LEAST_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
                 2,
-                SIMPLE_YAML);
+                SIMPLE_YAML,
+                Backend.AUTO);
 
         // AuthZEN denial enforced before touching database
         assertThrows(
@@ -237,7 +240,8 @@ class PostgresLauncherJpaAndJdbcIT {
                 DeliverySemantics.AT_LEAST_ONCE,
                 new ErrorPolicy("dlq", 0.01, true),
                 4,
-                SIMPLE_YAML);
+                SIMPLE_YAML,
+                Backend.AUTO);
         em.getTransaction().begin();
         assertThrows(
             PipelineLaunchService.CorrelationIdReusedException.class,
@@ -379,7 +383,8 @@ class PostgresLauncherJpaAndJdbcIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
-            yaml);
+            yaml,
+            Backend.AUTO);
 
     FdpExecutionPlan plan = new FdpPlanner().plan(spec);
     SecretResolver secrets =

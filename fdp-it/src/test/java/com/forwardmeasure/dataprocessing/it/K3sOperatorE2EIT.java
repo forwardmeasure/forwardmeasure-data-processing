@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
 import com.forwardmeasure.dataprocessing.api.RunState;
+import com.forwardmeasure.dataprocessing.api.RunnerEnvironment;
 import com.forwardmeasure.dataprocessing.launcher.PipelineRunDispatcher;
 import com.forwardmeasure.dataprocessing.launcher.jpa.entity.PipelineRunEntity;
 import com.forwardmeasure.dataprocessing.operator.DataPipeline;
@@ -15,6 +17,7 @@ import com.forwardmeasure.dataprocessing.operator.DataPipelineReconciler;
 import com.forwardmeasure.dataprocessing.operator.Fabric8ClusterDispatchPort;
 import com.forwardmeasure.dataprocessing.operator.Fabric8WorkloadApplier;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import com.forwardmeasure.dataprocessing.planner.RunnerBackend;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.NamespaceBuilder;
 import io.fabric8.kubernetes.api.model.apiextensions.v1.CustomResourceDefinition;
@@ -24,6 +27,7 @@ import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
@@ -160,7 +164,8 @@ class K3sOperatorE2EIT {
               DeliverySemantics.AT_LEAST_ONCE,
               new com.forwardmeasure.dataprocessing.api.ErrorPolicy("dlq", 0.0, false),
               1,
-              YAML_V1);
+              YAML_V1,
+              Backend.AUTO);
       var plan = new FdpPlanner().plan(spec);
 
       PipelineRunEntity run =
@@ -178,13 +183,21 @@ class K3sOperatorE2EIT {
               "dlq",
               0.0,
               false,
+              Backend.AUTO,
+              plan.loweringBackend(),
               RunState.ACCEPTED,
               "Admitted");
       run.setUuid(UUID.randomUUID());
 
       Fabric8ClusterDispatchPort dispatchPort =
           new Fabric8ClusterDispatchPort(
-              client, ns, "fdp-local/fdp-flink-runner:gate-b", "local:///opt/fdp/fdp-runner.jar");
+              client,
+              ns,
+              Map.of(
+                  RunnerBackend.Family.FLINK, "fdp-local/fdp-flink-runner:gate-b",
+                  RunnerBackend.Family.SPARK, "fdp-local/fdp-spark-runner:gate-b"),
+              "local:///opt/fdp/fdp-runner.jar",
+              2000);
       PipelineRunDispatcher.DispatchReceipt receipt = dispatchPort.dispatch(run);
       assertEquals("DataPipeline", receipt.childKind());
       assertNotNull(receipt.childUid());
@@ -233,7 +246,7 @@ class K3sOperatorE2EIT {
           container.getEnv().stream()
               .anyMatch(
                   e ->
-                      "FDP_EXPECTED_DIGEST".equals(e.getName())
+                      RunnerEnvironment.EXPECTED_DIGEST.equals(e.getName())
                           && plan.specDigest().equals(e.getValue())));
 
       // Verify requestStop deletes the DataPipeline CR from the real k3s API server

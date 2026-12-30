@@ -69,6 +69,12 @@
     <saxon.version>13.1</saxon.version>
     <json-schema-validator.version>2.0.8</json-schema-validator.version>
     <opensearch-testcontainers.version>4.1.0</opensearch-testcontainers.version>
+    <!-- OpenSearch's typed Java client, for tests that read an index back; the versions Entity
+         Intelligence resolves (forwardmeasure-platform), with the JSON-P it needs. -->
+    <opensearch-java.version>3.9.0</opensearch-java.version>
+    <jakarta-json-api.version>2.1.3</jakarta-json-api.version>
+    <parsson.version>1.1.9</parsson.version>
+    <httpclient5.version>5.6.4</httpclient5.version>
     <postgresql.version>42.7.15</postgresql.version>
     <jackson.version>2.22.3</jackson.version>
     <jakarta-ws-rs.version>3.1.0</jakarta-ws-rs.version>
@@ -80,6 +86,16 @@
     <forwardmeasure-java-parent.version>1.1.0</forwardmeasure-java-parent.version>
     <forwardmeasure-authzen.version>1.1.0</forwardmeasure-authzen.version>
     <forwardmeasure-jpa.version>1.1.0</forwardmeasure-jpa.version>
+    <!-- The entity profile catalogue (ScreeningDocuments qualifies identifiers with it) and the
+         platform's data contracts (the screening document schema FDP's layout copies). -->
+    <forwardmeasure-platform.version>1.1.0</forwardmeasure-platform.version>
+    <!-- The itineris graph sink: Itineris's generated clients, and TinkerPop for its tests only
+         (the platform's pins in forwardmeasure-platform and forwardmeasure-java-parent). -->
+    <forwardmeasure-itineris.version>2.0.0-SNAPSHOT</forwardmeasure-itineris.version>
+    <tinkerpop.version>3.8.3</tinkerpop.version>
+    <!-- The Itineris clients' httpclient5 5.6.4 brings httpcore5 5.4.3, camel-http 4.23 brings
+         5.4.4; both meet in the Spark and Flink runtimes. -->
+    <httpcore5.version>5.4.4</httpcore5.version>
     <hibernate.version>7.4.5.Final</hibernate.version>
     <liquibase.version>4.33.0</liquibase.version>
     <operator-sdk.version>5.1.1</operator-sdk.version>
@@ -89,6 +105,8 @@
     <awaitility.version>4.3.0</awaitility.version>
     <slf4j.version>2.0.17</slf4j.version>
     <hamcrest.version>3.0</hamcrest.version>
+    <!-- Country names to ISO 3166-1 codes (design decision 2); the platform's pin in forwardmeasure-java-parent. -->
+    <icu4j.version>79.1</icu4j.version>
 
     <!-- Transitive convergence pins for Apache Beam / Flink -->
     <commons-codec.version>1.17.0</commons-codec.version>
@@ -128,6 +146,7 @@
     <module>fdp-api</module>
     <module>fdp-planner</module>
     <module>fdp-compiler</module>
+    <module>fdp-transforms</module>
     <module>fdp-connectors</module>
     <module>fdp-cep</module>
     <module>fdp-runtime-flink</module>
@@ -145,6 +164,24 @@
 
   <dependencyManagement>
     <dependencies>
+      <dependency>
+        <groupId>com.ibm.icu</groupId>
+        <artifactId>icu4j</artifactId>
+        <version>${icu4j.version}</version>
+      </dependency>
+      <!-- Beam 2.78 brings 3.0.2 and Flink 2.2 brings 1.3.9; the planner puts both on fdp-cep's path. -->
+      <dependency>
+        <groupId>com.google.code.findbugs</groupId>
+        <artifactId>jsr305</artifactId>
+        <version>3.0.2</version>
+      </dependency>
+      <!-- jackson-dataformat-yaml 2.22.3 brings 2.5 and forwardmeasure-platform-entity-profiles 1.1.0
+           brings 2.4; both meet in fdp-transforms. -->
+      <dependency>
+        <groupId>org.yaml</groupId>
+        <artifactId>snakeyaml</artifactId>
+        <version>2.5</version>
+      </dependency>
       <!-- Internal modules -->
       <dependency>
         <groupId>${project.groupId}</groupId>
@@ -159,6 +196,11 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>fdp-compiler</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-transforms</artifactId>
         <version>${revision}</version>
       </dependency>
       <dependency>
@@ -184,6 +226,11 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>fdp-connectors-opensearch</artifactId>
+        <version>${revision}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-connectors-sinks</artifactId>
         <version>${revision}</version>
       </dependency>
       <dependency>
@@ -255,8 +302,67 @@
       <!-- ForwardMeasure Platform & JPA conventions -->
       <dependency>
         <groupId>com.forwardmeasure.core</groupId>
+        <artifactId>forwardmeasure-core-followthemoney</artifactId>
+        <version>${forwardmeasure-java-core.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.core</groupId>
         <artifactId>forwardmeasure-core-api-contracts</artifactId>
         <version>${forwardmeasure-java-core.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.platform</groupId>
+        <artifactId>forwardmeasure-platform-entity-profiles</artifactId>
+        <version>${forwardmeasure-platform.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.platform</groupId>
+        <artifactId>forwardmeasure-platform-data-contracts</artifactId>
+        <version>${forwardmeasure-platform.version}</version>
+      </dependency>
+      <!-- Itineris: the itineris sink kind writes through its generated Gremlin and control-plane
+           clients. -->
+      <dependency>
+        <groupId>com.forwardmeasure.itineris</groupId>
+        <artifactId>forwardmeasure-itineris-gremlin-models</artifactId>
+        <version>${forwardmeasure-itineris.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.itineris</groupId>
+        <artifactId>forwardmeasure-itineris-gremlin-client-apachehttp</artifactId>
+        <version>${forwardmeasure-itineris.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.itineris</groupId>
+        <artifactId>forwardmeasure-itineris-control-plane-models</artifactId>
+        <version>${forwardmeasure-itineris.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.forwardmeasure.itineris</groupId>
+        <artifactId>forwardmeasure-itineris-control-plane-client-apachehttp</artifactId>
+        <version>${forwardmeasure-itineris.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.httpcomponents.core5</groupId>
+        <artifactId>httpcore5</artifactId>
+        <version>${httpcore5.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.httpcomponents.core5</groupId>
+        <artifactId>httpcore5-h2</artifactId>
+        <version>${httpcore5.version}</version>
+      </dependency>
+      <!-- Test only: Itineris's own gremlin-lang parser and TinkerGraph run each query the itineris
+           sink sends. -->
+      <dependency>
+        <groupId>com.forwardmeasure.itineris</groupId>
+        <artifactId>forwardmeasure-itineris-gremlin-language</artifactId>
+        <version>${forwardmeasure-itineris.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.tinkerpop</groupId>
+        <artifactId>tinkergraph-gremlin</artifactId>
+        <version>${tinkerpop.version}</version>
       </dependency>
       <dependency>
         <groupId>com.forwardmeasure.core</groupId>
@@ -527,6 +633,26 @@
         <groupId>org.opensearch</groupId>
         <artifactId>opensearch-testcontainers</artifactId>
         <version>${opensearch-testcontainers.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.opensearch.client</groupId>
+        <artifactId>opensearch-java</artifactId>
+        <version>${opensearch-java.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>jakarta.json</groupId>
+        <artifactId>jakarta.json-api</artifactId>
+        <version>${jakarta-json-api.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.httpcomponents.client5</groupId>
+        <artifactId>httpclient5</artifactId>
+        <version>${httpclient5.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.eclipse.parsson</groupId>
+        <artifactId>parsson</artifactId>
+        <version>${parsson.version}</version>
       </dependency>
       <dependency>
         <groupId>org.postgresql</groupId>

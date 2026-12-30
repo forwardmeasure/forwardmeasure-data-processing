@@ -2,7 +2,7 @@
 # record is. Generated from forwardmeasure-platform-data-contracts worldcheck-source-schema-v1.yaml
 # (same fields, types and constraints). Measured on the owner's files, 29 Dec 2026: 35
 # tab-separated fields on every line, no carriage returns, no quoting, no bytes 0x80-0x9F.
-# Moves to FDP's World-Check pack when the pack module exists.
+# Served from the platform location (location://platform/layouts/worldcheck-premium-v1.yaml).
 apiVersion: fdp.forwardmeasure.com/v1
 kind: SourceLayout
 metadata:

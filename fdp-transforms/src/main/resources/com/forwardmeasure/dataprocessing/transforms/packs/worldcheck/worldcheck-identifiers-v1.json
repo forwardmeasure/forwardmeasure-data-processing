@@ -1,0 +1,2137 @@
+{
+  "profile_mismatch": {
+    "scheme": "unclassified_identifier",
+    "issuer_from_label": true
+  },
+  "columns": {
+    "PASSPORTS": {
+      "scheme": "passport",
+      "issuer_from": "CITIZENSHIP"
+    },
+    "SSN": {
+      "scheme": "national_id",
+      "issuer": "US",
+      "masked": {
+        "scheme": "masked_identifier",
+        "issuer": "US_SSN"
+      }
+    }
+  },
+  "labels": {
+    "AD-NRT": {
+      "scheme": "tax_id",
+      "issuer": "AD"
+    },
+    "AE-CCMN": {
+      "scheme": "registry_number",
+      "issuer": "AE_CCMN"
+    },
+    "AE-CRN": {
+      "scheme": "company_registration",
+      "issuer": "AE"
+    },
+    "AE-DFSA": {
+      "scheme": "registry_number",
+      "issuer": "AE_DFSA"
+    },
+    "AE-NID": {
+      "scheme": "national_id",
+      "issuer": "AE"
+    },
+    "AE-RN": {
+      "scheme": "company_registration",
+      "issuer": "AE"
+    },
+    "AE-TLN": {
+      "scheme": "company_registration",
+      "issuer": "AE"
+    },
+    "AF-CLN": {
+      "scheme": "company_registration",
+      "issuer": "AF"
+    },
+    "AF-CRN": {
+      "scheme": "company_registration",
+      "issuer": "AF"
+    },
+    "AF-MSPN": {
+      "scheme": "registry_number",
+      "issuer": "AF_MSPN"
+    },
+    "AF-NIC": {
+      "scheme": "national_id",
+      "issuer": "AF"
+    },
+    "AF-TIN": {
+      "scheme": "tax_id",
+      "issuer": "AF"
+    },
+    "AL-ID": {
+      "scheme": "national_id",
+      "issuer": "AL"
+    },
+    "AL-NIPT": {
+      "scheme": "tax_id",
+      "issuer": "AL"
+    },
+    "AM-UNN": {
+      "scheme": "tax_id",
+      "issuer": "AM"
+    },
+    "AO-BI": {
+      "scheme": "national_id",
+      "issuer": "AO"
+    },
+    "AO-CRN": {
+      "scheme": "company_registration",
+      "issuer": "AO"
+    },
+    "AO-NIF": {
+      "scheme": "tax_id",
+      "issuer": "AO"
+    },
+    "AR-CUIT": {
+      "scheme": "tax_id",
+      "issuer": "AR"
+    },
+    "AR-DNI": {
+      "scheme": "national_id",
+      "issuer": "AR"
+    },
+    "AR-REPET": {
+      "scheme": "listing_reference",
+      "issuer": "AR_REPET"
+    },
+    "AT-FN": {
+      "scheme": "company_registration",
+      "issuer": "AT"
+    },
+    "AT-ID": {
+      "scheme": "national_id",
+      "issuer": "AT"
+    },
+    "AT-UID": {
+      "scheme": "vat",
+      "issuer": "AT"
+    },
+    "AT-ZVR": {
+      "scheme": "company_registration",
+      "issuer": "AT"
+    },
+    "AU-ABN": {
+      "scheme": "tax_id",
+      "issuer": "AU"
+    },
+    "AU-ACN": {
+      "scheme": "company_registration",
+      "issuer": "AU"
+    },
+    "AU-AFSL": {
+      "scheme": "registry_number",
+      "issuer": "AU_AFSL"
+    },
+    "AU-DFAT": {
+      "scheme": "listing_reference",
+      "issuer": "AU_DFAT"
+    },
+    "AW-KVKNO": {
+      "scheme": "company_registration",
+      "issuer": "AW"
+    },
+    "AZ-INN": {
+      "scheme": "tax_id",
+      "issuer": "AZ"
+    },
+    "BA-BLK": {
+      "scheme": "identity_card",
+      "issuer": "BA"
+    },
+    "BA-JIB": {
+      "scheme": "tax_id",
+      "issuer": "BA"
+    },
+    "BA-JMBG": {
+      "scheme": "national_id",
+      "issuer": "BA"
+    },
+    "BA-MBS": {
+      "scheme": "company_registration",
+      "issuer": "BA"
+    },
+    "BB-CRN": {
+      "scheme": "company_registration",
+      "issuer": "BB"
+    },
+    "BB-PLN": {
+      "scheme": "registry_number",
+      "issuer": "BB_PLN"
+    },
+    "BD-CRN": {
+      "scheme": "company_registration",
+      "issuer": "BD"
+    },
+    "BD-MFILN": {
+      "scheme": "registry_number",
+      "issuer": "BD_MFILN"
+    },
+    "BD-NID": {
+      "scheme": "national_id",
+      "issuer": "BD"
+    },
+    "BD-TIN": {
+      "scheme": "tax_id",
+      "issuer": "BD"
+    },
+    "BE-NID": {
+      "scheme": "national_id",
+      "issuer": "BE"
+    },
+    "BE-ON": {
+      "scheme": "company_registration",
+      "issuer": "BE"
+    },
+    "BE-VAT": {
+      "scheme": "vat",
+      "issuer": "BE"
+    },
+    "BF-CIM": {
+      "scheme": "identity_card",
+      "issuer": "BF"
+    },
+    "BF-CNIB": {
+      "scheme": "national_id",
+      "issuer": "BF"
+    },
+    "BF-CRN": {
+      "scheme": "company_registration",
+      "issuer": "BF"
+    },
+    "BF-CTN": {
+      "scheme": "tax_id",
+      "issuer": "BF"
+    },
+    "BG-EGN": {
+      "scheme": "national_id",
+      "issuer": "BG"
+    },
+    "BG-EIK": {
+      "scheme": "company_registration",
+      "issuer": "BG"
+    },
+    "BH-CPR": {
+      "scheme": "national_id",
+      "issuer": "BH"
+    },
+    "BH-CR": {
+      "scheme": "company_registration",
+      "issuer": "BH"
+    },
+    "BI-NIF": {
+      "scheme": "tax_id",
+      "issuer": "BI"
+    },
+    "BI-POIN": {
+      "scheme": "registry_number",
+      "issuer": "BI_POIN"
+    },
+    "BI-RC": {
+      "scheme": "company_registration",
+      "issuer": "BI"
+    },
+    "BJ-IFU": {
+      "scheme": "tax_id",
+      "issuer": "BJ"
+    },
+    "BJ-RCCM": {
+      "scheme": "company_registration",
+      "issuer": "BJ"
+    },
+    "BM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "BM"
+    },
+    "BN-BRN": {
+      "scheme": "company_registration",
+      "issuer": "BN"
+    },
+    "BN-NRIC": {
+      "scheme": "national_id",
+      "issuer": "BN"
+    },
+    "BO-NID": {
+      "scheme": "national_id",
+      "issuer": "BO"
+    },
+    "BO-NIT": {
+      "scheme": "tax_id",
+      "issuer": "BO"
+    },
+    "BR-CNPJ": {
+      "scheme": "company_registration",
+      "issuer": "BR"
+    },
+    "BR-CPF": {
+      "scheme": "tax_id",
+      "issuer": "BR"
+    },
+    "BR-RG": {
+      "scheme": "national_id",
+      "issuer": "BR"
+    },
+    "BR-RNE": {
+      "scheme": "national_id",
+      "issuer": "BR"
+    },
+    "BS-TIN": {
+      "scheme": "tax_id",
+      "issuer": "BS"
+    },
+    "BT-CID": {
+      "scheme": "national_id",
+      "issuer": "BT"
+    },
+    "BT-NIT": {
+      "scheme": "tax_id",
+      "issuer": "BT"
+    },
+    "BW-CO": {
+      "scheme": "company_registration",
+      "issuer": "BW"
+    },
+    "BY-ID": {
+      "scheme": "national_id",
+      "issuer": "BY"
+    },
+    "BY-OKPO": {
+      "scheme": "registry_number",
+      "issuer": "BY_OKPO"
+    },
+    "BY-UNP": {
+      "scheme": "tax_id",
+      "issuer": "BY"
+    },
+    "BZ-CRN": {
+      "scheme": "company_registration",
+      "issuer": "BZ"
+    },
+    "BZ-ID": {
+      "scheme": "national_id",
+      "issuer": "BZ"
+    },
+    "CA-BN": {
+      "scheme": "tax_id",
+      "issuer": "CA"
+    },
+    "CA-CN": {
+      "scheme": "company_registration",
+      "issuer": "CA"
+    },
+    "CA-DLN": {
+      "scheme": "driver_license",
+      "issuer": "CA"
+    },
+    "CA-NEQ": {
+      "scheme": "company_registration",
+      "issuer": "CA-QC"
+    },
+    "CA-SIN": {
+      "scheme": "national_id",
+      "issuer": "CA"
+    },
+    "CA-TIN": {
+      "scheme": "tax_id",
+      "issuer": "CA"
+    },
+    "CD-NID": {
+      "scheme": "national_id",
+      "issuer": "CD"
+    },
+    "CD-POIN": {
+      "scheme": "registry_number",
+      "issuer": "CD_POIN"
+    },
+    "CF-BIC": {
+      "scheme": "swift_bic"
+    },
+    "CF-BTN": {
+      "scheme": "registry_number",
+      "issuer": "CF_BTN"
+    },
+    "CF-CTN": {
+      "scheme": "tax_id",
+      "issuer": "CF"
+    },
+    "CG-NIU": {
+      "scheme": "tax_id",
+      "issuer": "CG"
+    },
+    "CG-POIN": {
+      "scheme": "registry_number",
+      "issuer": "CG_POIN"
+    },
+    "CG-RCCM": {
+      "scheme": "company_registration",
+      "issuer": "CG"
+    },
+    "CH-ID": {
+      "scheme": "national_id",
+      "issuer": "CH"
+    },
+    "CH-RC": {
+      "scheme": "company_registration",
+      "issuer": "CH"
+    },
+    "CH-SECO": {
+      "scheme": "listing_reference",
+      "issuer": "CH_SECO"
+    },
+    "CH-UID": {
+      "scheme": "company_registration",
+      "issuer": "CH"
+    },
+    "CI-POIN": {
+      "scheme": "registry_number",
+      "issuer": "CI_POIN"
+    },
+    "CI-RCCM": {
+      "scheme": "company_registration",
+      "issuer": "CI"
+    },
+    "CL-RUN": {
+      "scheme": "national_id",
+      "issuer": "CL"
+    },
+    "CL-RUT": {
+      "scheme": "tax_id",
+      "issuer": "CL"
+    },
+    "CM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "CM"
+    },
+    "CM-CTN": {
+      "scheme": "tax_id",
+      "issuer": "CM"
+    },
+    "CN-CNAPS": {
+      "scheme": "registry_number",
+      "issuer": "CN_CNAPS"
+    },
+    "CN-ICRN": {
+      "scheme": "company_registration",
+      "issuer": "CN"
+    },
+    "CN-RIC": {
+      "scheme": "national_id",
+      "issuer": "CN"
+    },
+    "CN-USCC": {
+      "scheme": "company_registration",
+      "issuer": "CN"
+    },
+    "CO-CC": {
+      "scheme": "national_id",
+      "issuer": "CO"
+    },
+    "CO-CDE": {
+      "scheme": "national_id",
+      "issuer": "CO"
+    },
+    "CO-MM": {
+      "person": {
+        "scheme": "registry_number",
+        "issuer": "CO_MM"
+      },
+      "entity": {
+        "scheme": "company_registration",
+        "issuer": "CO"
+      }
+    },
+    "CO-NIT": {
+      "scheme": "tax_id",
+      "issuer": "CO"
+    },
+    "CR-CI": {
+      "scheme": "national_id",
+      "issuer": "CR"
+    },
+    "CR-CJ": {
+      "scheme": "company_registration",
+      "issuer": "CR"
+    },
+    "CV-BI": {
+      "scheme": "national_id",
+      "issuer": "CV"
+    },
+    "CV-NIF": {
+      "scheme": "tax_id",
+      "issuer": "CV"
+    },
+    "CW-ID": {
+      "scheme": "national_id",
+      "issuer": "CW"
+    },
+    "CW-RN": {
+      "scheme": "company_registration",
+      "issuer": "CW"
+    },
+    "CY-AA": {
+      "scheme": "company_registration",
+      "issuer": "CY"
+    },
+    "CY-AFM": {
+      "scheme": "tax_id",
+      "issuer": "CY"
+    },
+    "CY-CRN": {
+      "scheme": "company_registration",
+      "issuer": "CY"
+    },
+    "CY-ID": {
+      "person": {
+        "scheme": "national_id",
+        "issuer": "CY"
+      },
+      "entity": {
+        "scheme": "company_registration",
+        "issuer": "CY"
+      }
+    },
+    "CZ-DIC": {
+      "scheme": "vat",
+      "issuer": "CZ"
+    },
+    "CZ-IC": {
+      "scheme": "company_registration",
+      "issuer": "CZ"
+    },
+    "CZ-RC": {
+      "scheme": "national_id",
+      "issuer": "CZ"
+    },
+    "DE-HR": {
+      "scheme": "company_registration",
+      "issuer": "DE"
+    },
+    "DE-ID": {
+      "scheme": "national_id",
+      "issuer": "DE"
+    },
+    "DE-UST": {
+      "scheme": "vat",
+      "issuer": "DE"
+    },
+    "DE-VR": {
+      "scheme": "company_registration",
+      "issuer": "DE"
+    },
+    "DJ-ICNSS": {
+      "scheme": "registry_number",
+      "issuer": "DJ_ICNSS"
+    },
+    "DJ-RC": {
+      "scheme": "company_registration",
+      "issuer": "DJ"
+    },
+    "DK-CPR": {
+      "scheme": "national_id",
+      "issuer": "DK"
+    },
+    "DK-CVR": {
+      "scheme": "company_registration",
+      "issuer": "DK"
+    },
+    "DK-DKEB": {
+      "scheme": "registry_number",
+      "issuer": "DK_DKEB"
+    },
+    "DK-VAT": {
+      "scheme": "vat",
+      "issuer": "DK"
+    },
+    "DO-CIE": {
+      "scheme": "national_id",
+      "issuer": "DO"
+    },
+    "DO-RNC": {
+      "scheme": "tax_id",
+      "issuer": "DO"
+    },
+    "DZ-NIF": {
+      "scheme": "tax_id",
+      "issuer": "DZ"
+    },
+    "DZ-RC": {
+      "scheme": "company_registration",
+      "issuer": "DZ"
+    },
+    "EC-CC": {
+      "scheme": "national_id",
+      "issuer": "EC"
+    },
+    "EC-RUC": {
+      "scheme": "tax_id",
+      "issuer": "EC"
+    },
+    "EE-AK": {
+      "scheme": "company_registration",
+      "issuer": "EE"
+    },
+    "EE-ID": {
+      "scheme": "national_id",
+      "issuer": "EE"
+    },
+    "EE-KMKR": {
+      "scheme": "vat",
+      "issuer": "EE"
+    },
+    "EE-ORK": {
+      "scheme": "company_registration",
+      "issuer": "EE"
+    },
+    "EG-NID": {
+      "scheme": "national_id",
+      "issuer": "EG"
+    },
+    "ES-DNI": {
+      "scheme": "national_id",
+      "issuer": "ES"
+    },
+    "ES-NIE": {
+      "scheme": "national_id",
+      "issuer": "ES"
+    },
+    "ES-NIF": {
+      "scheme": "tax_id",
+      "issuer": "ES"
+    },
+    "ES-NRP": {
+      "scheme": "registry_number",
+      "issuer": "ES_NRP"
+    },
+    "ET-CRN": {
+      "scheme": "company_registration",
+      "issuer": "ET"
+    },
+    "FI-VAT": {
+      "scheme": "vat",
+      "issuer": "FI"
+    },
+    "FI-YT": {
+      "scheme": "company_registration",
+      "issuer": "FI"
+    },
+    "FJ-EN": {
+      "scheme": "company_registration",
+      "issuer": "FJ"
+    },
+    "FO-RN": {
+      "scheme": "company_registration",
+      "issuer": "FO"
+    },
+    "FR-CNI": {
+      "scheme": "national_id",
+      "issuer": "FR"
+    },
+    "FR-MINFI": {
+      "scheme": "listing_reference",
+      "issuer": "FR_MINFI"
+    },
+    "FR-RCS": {
+      "scheme": "company_registration",
+      "issuer": "FR"
+    },
+    "FR-SIRET": {
+      "scheme": "company_registration",
+      "issuer": "FR"
+    },
+    "GA-CRN": {
+      "scheme": "company_registration",
+      "issuer": "GA"
+    },
+    "GA-NIF": {
+      "scheme": "tax_id",
+      "issuer": "GA"
+    },
+    "GB-CH": {
+      "scheme": "company_registration",
+      "issuer": "GB"
+    },
+    "GB-HMGID": {
+      "scheme": "listing_reference",
+      "issuer": "GB_HMGID"
+    },
+    "GB-UKUID": {
+      "scheme": "listing_reference",
+      "issuer": "GB_UKUID"
+    },
+    "GD-CRN": {
+      "scheme": "company_registration",
+      "issuer": "GD"
+    },
+    "GE-PID": {
+      "scheme": "national_id",
+      "issuer": "GE"
+    },
+    "GE-VAT": {
+      "scheme": "vat",
+      "issuer": "GE"
+    },
+    "GG-CRN": {
+      "scheme": "company_registration",
+      "issuer": "GG"
+    },
+    "GH-CRN": {
+      "scheme": "company_registration",
+      "issuer": "GH"
+    },
+    "GI-CN": {
+      "scheme": "company_registration",
+      "issuer": "GI"
+    },
+    "GL-REG": {
+      "scheme": "company_registration",
+      "issuer": "GL"
+    },
+    "GM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "GM"
+    },
+    "GN-CTN": {
+      "scheme": "tax_id",
+      "issuer": "GN"
+    },
+    "GN-MAT": {
+      "scheme": "registry_number",
+      "issuer": "GN_MAT"
+    },
+    "GR-AA": {
+      "scheme": "company_registration",
+      "issuer": "GR"
+    },
+    "GR-AFM": {
+      "scheme": "tax_id",
+      "issuer": "GR"
+    },
+    "GR-AM": {
+      "scheme": "company_registration",
+      "issuer": "GR"
+    },
+    "GR-APMAE": {
+      "scheme": "company_registration",
+      "issuer": "GR"
+    },
+    "GR-GEMH": {
+      "scheme": "company_registration",
+      "issuer": "GR"
+    },
+    "GR-ID": {
+      "scheme": "national_id",
+      "issuer": "GR"
+    },
+    "GT-DPI": {
+      "scheme": "national_id",
+      "issuer": "GT"
+    },
+    "GT-NIT": {
+      "scheme": "tax_id",
+      "issuer": "GT"
+    },
+    "GW-BI": {
+      "scheme": "national_id",
+      "issuer": "GW"
+    },
+    "GW-NIF": {
+      "scheme": "tax_id",
+      "issuer": "GW"
+    },
+    "HK-BRN": {
+      "scheme": "company_registration",
+      "issuer": "HK"
+    },
+    "HK-CRN": {
+      "scheme": "company_registration",
+      "issuer": "HK"
+    },
+    "HK-HKID": {
+      "scheme": "national_id",
+      "issuer": "HK"
+    },
+    "HN-RTN": {
+      "scheme": "tax_id",
+      "issuer": "HN"
+    },
+    "HN-TI": {
+      "scheme": "national_id",
+      "issuer": "HN"
+    },
+    "HR-BLK": {
+      "scheme": "identity_card",
+      "issuer": "HR"
+    },
+    "HR-JMBG": {
+      "scheme": "national_id",
+      "issuer": "HR"
+    },
+    "HR-MB": {
+      "scheme": "company_registration",
+      "issuer": "HR"
+    },
+    "HR-MBS": {
+      "scheme": "company_registration",
+      "issuer": "HR"
+    },
+    "HR-OIB": {
+      "scheme": "tax_id",
+      "issuer": "HR"
+    },
+    "HT-CIN": {
+      "scheme": "national_id",
+      "issuer": "HT"
+    },
+    "HT-NIF": {
+      "scheme": "tax_id",
+      "issuer": "HT"
+    },
+    "HT-NIN": {
+      "scheme": "national_id",
+      "issuer": "HT"
+    },
+    "HU-ASZ": {
+      "scheme": "tax_id",
+      "issuer": "HU"
+    },
+    "HU-CG": {
+      "scheme": "company_registration",
+      "issuer": "HU"
+    },
+    "HU-SZIG": {
+      "scheme": "national_id",
+      "issuer": "HU"
+    },
+    "ID-DTTOT": {
+      "scheme": "listing_reference",
+      "issuer": "ID_DTTOT"
+    },
+    "ID-KTP": {
+      "scheme": "national_id",
+      "issuer": "ID"
+    },
+    "ID-NIDN": {
+      "scheme": "registry_number",
+      "issuer": "ID_NIDN"
+    },
+    "ID-NIP": {
+      "scheme": "registry_number",
+      "issuer": "ID_NIP"
+    },
+    "ID-NPWP": {
+      "scheme": "tax_id",
+      "issuer": "ID"
+    },
+    "ID-NRP": {
+      "scheme": "registry_number",
+      "issuer": "ID_NRP"
+    },
+    "ID-PWMD": {
+      "scheme": "listing_reference",
+      "issuer": "ID_PWMD"
+    },
+    "IE-CRO": {
+      "scheme": "company_registration",
+      "issuer": "IE"
+    },
+    "IL-CRN": {
+      "scheme": "company_registration",
+      "issuer": "IL"
+    },
+    "IL-IMODI": {
+      "scheme": "listing_reference",
+      "issuer": "IL_IMODI"
+    },
+    "IL-IMODT": {
+      "scheme": "listing_reference",
+      "issuer": "IL_IMODT"
+    },
+    "IL-TZ": {
+      "scheme": "national_id",
+      "issuer": "IL"
+    },
+    "IM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "IM"
+    },
+    "IN-CIN": {
+      "scheme": "company_registration",
+      "issuer": "IN"
+    },
+    "IN-DIN": {
+      "scheme": "registry_number",
+      "issuer": "IN_DIN"
+    },
+    "IN-HUF": {
+      "scheme": "tax_id",
+      "issuer": "IN"
+    },
+    "IN-PAN": {
+      "scheme": "tax_id",
+      "issuer": "IN"
+    },
+    "IN-SEBI": {
+      "scheme": "registry_number",
+      "issuer": "IN_SEBI"
+    },
+    "INT-ADA": {
+      "scheme": "crypto_address",
+      "issuer": "ADA"
+    },
+    "INT-ALGO": {
+      "scheme": "crypto_address",
+      "issuer": "ALGO"
+    },
+    "INT-ARN": {
+      "scheme": "aircraft_registration"
+    },
+    "INT-BCH": {
+      "scheme": "crypto_address",
+      "issuer": "BCH"
+    },
+    "INT-BIC": {
+      "scheme": "swift_bic"
+    },
+    "INT-BIC6": {
+      "scheme": "registry_number",
+      "issuer": "INT_BIC6"
+    },
+    "INT-BNB": {
+      "scheme": "crypto_address",
+      "issuer": "BNB"
+    },
+    "INT-BSV": {
+      "scheme": "crypto_address",
+      "issuer": "BSV"
+    },
+    "INT-BTG": {
+      "scheme": "crypto_address",
+      "issuer": "BTG"
+    },
+    "INT-COIMO": {
+      "scheme": "imo_company_number"
+    },
+    "INT-DASH": {
+      "scheme": "crypto_address",
+      "issuer": "DASH"
+    },
+    "INT-DGB": {
+      "scheme": "crypto_address",
+      "issuer": "DGB"
+    },
+    "INT-DOGE": {
+      "scheme": "crypto_address",
+      "issuer": "DOGE"
+    },
+    "INT-DUNS": {
+      "scheme": "duns_number"
+    },
+    "INT-ETC": {
+      "scheme": "crypto_address",
+      "issuer": "ETC"
+    },
+    "INT-ETH": {
+      "scheme": "crypto_address",
+      "issuer": "ETH"
+    },
+    "INT-EUID": {
+      "scheme": "listing_reference",
+      "issuer": "INT_EUID"
+    },
+    "INT-EUREF": {
+      "scheme": "listing_reference",
+      "issuer": "INT_EUREF"
+    },
+    "INT-IATA": {
+      "scheme": "iata_code"
+    },
+    "INT-ICAO": {
+      "scheme": "icao_code"
+    },
+    "INT-IMO": {
+      "scheme": "imo_number"
+    },
+    "INT-IOST": {
+      "scheme": "crypto_address",
+      "issuer": "IOST"
+    },
+    "INT-ISIN": {
+      "scheme": "isin"
+    },
+    "INT-KMD": {
+      "scheme": "crypto_address",
+      "issuer": "KMD"
+    },
+    "INT-LEI": {
+      "scheme": "lei"
+    },
+    "INT-LOCOD": {
+      "scheme": "un_locode"
+    },
+    "INT-LSK": {
+      "scheme": "crypto_address",
+      "issuer": "LSK"
+    },
+    "INT-LTC": {
+      "scheme": "crypto_address",
+      "issuer": "LTC"
+    },
+    "INT-MSN": {
+      "scheme": "aircraft_serial_number"
+    },
+    "INT-OWIMO": {
+      "scheme": "imo_company_number"
+    },
+    "INT-SC": {
+      "scheme": "unclassified_identifier"
+    },
+    "INT-STRAT": {
+      "scheme": "crypto_address",
+      "issuer": "STRAT"
+    },
+    "INT-TICKR": {
+      "scheme": "ticker_symbol"
+    },
+    "INT-TRX": {
+      "scheme": "crypto_address",
+      "issuer": "TRX"
+    },
+    "INT-UNREF": {
+      "scheme": "listing_reference",
+      "issuer": "INT_UNREF"
+    },
+    "INT-USDT": {
+      "scheme": "crypto_address",
+      "issuer": "USDT"
+    },
+    "INT-XBT": {
+      "scheme": "crypto_address",
+      "issuer": "XBT"
+    },
+    "INT-XLM": {
+      "scheme": "crypto_address",
+      "issuer": "XLM"
+    },
+    "INT-XMR": {
+      "scheme": "crypto_address",
+      "issuer": "XMR"
+    },
+    "INT-XRP": {
+      "scheme": "crypto_address",
+      "issuer": "XRP"
+    },
+    "INT-XVG": {
+      "scheme": "crypto_address",
+      "issuer": "XVG"
+    },
+    "INT-ZEC": {
+      "scheme": "crypto_address",
+      "issuer": "ZEC"
+    },
+    "IR-CNIDN": {
+      "scheme": "company_registration",
+      "issuer": "IR"
+    },
+    "IR-CRN": {
+      "scheme": "company_registration",
+      "issuer": "IR"
+    },
+    "IR-ENID": {
+      "scheme": "national_id",
+      "issuer": "IR"
+    },
+    "IS-KT": {
+      "scheme": "tax_id",
+      "issuer": "IS"
+    },
+    "IT-CF": {
+      "scheme": "tax_id",
+      "issuer": "IT"
+    },
+    "IT-ID": {
+      "scheme": "national_id",
+      "issuer": "IT"
+    },
+    "IT-PIVA": {
+      "scheme": "vat",
+      "issuer": "IT"
+    },
+    "JE-CRN": {
+      "scheme": "company_registration",
+      "issuer": "JE"
+    },
+    "JM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "JM"
+    },
+    "JO-CRN": {
+      "scheme": "company_registration",
+      "issuer": "JO"
+    },
+    "JO-NID": {
+      "scheme": "national_id",
+      "issuer": "JO"
+    },
+    "JP-CRN": {
+      "scheme": "company_registration",
+      "issuer": "JP"
+    },
+    "JP-IRN": {
+      "scheme": "national_id",
+      "issuer": "JP"
+    },
+    "JP-JMOF": {
+      "scheme": "listing_reference",
+      "issuer": "JP_JMOF"
+    },
+    "KE-BRN": {
+      "scheme": "company_registration",
+      "issuer": "KE"
+    },
+    "KE-ID": {
+      "scheme": "national_id",
+      "issuer": "KE"
+    },
+    "KE-PIN": {
+      "scheme": "tax_id",
+      "issuer": "KE"
+    },
+    "KG-INN": {
+      "scheme": "tax_id",
+      "issuer": "KG"
+    },
+    "KG-OKPO": {
+      "scheme": "registry_number",
+      "issuer": "KG_OKPO"
+    },
+    "KG-RN": {
+      "scheme": "company_registration",
+      "issuer": "KG"
+    },
+    "KH-CRCN": {
+      "scheme": "company_registration",
+      "issuer": "KH"
+    },
+    "KH-NID": {
+      "scheme": "national_id",
+      "issuer": "KH"
+    },
+    "KH-TIN": {
+      "scheme": "tax_id",
+      "issuer": "KH"
+    },
+    "KR-BRN": {
+      "scheme": "company_registration",
+      "issuer": "KR"
+    },
+    "KR-CRN": {
+      "scheme": "company_registration",
+      "issuer": "KR"
+    },
+    "KR-KSSN": {
+      "scheme": "national_id",
+      "issuer": "KR"
+    },
+    "KW-CRN": {
+      "scheme": "company_registration",
+      "issuer": "KW"
+    },
+    "KW-ID": {
+      "scheme": "national_id",
+      "issuer": "KW"
+    },
+    "KY-CRN": {
+      "scheme": "company_registration",
+      "issuer": "KY"
+    },
+    "KZ-BIN": {
+      "scheme": "company_registration",
+      "issuer": "KZ"
+    },
+    "KZ-ID": {
+      "scheme": "national_id",
+      "issuer": "KZ"
+    },
+    "KZ-IIN": {
+      "scheme": "national_id",
+      "issuer": "KZ"
+    },
+    "KZ-OKPO": {
+      "scheme": "registry_number",
+      "issuer": "KZ_OKPO"
+    },
+    "KZ-RNN": {
+      "scheme": "tax_id",
+      "issuer": "KZ"
+    },
+    "LA-ERCN": {
+      "scheme": "company_registration",
+      "issuer": "LA"
+    },
+    "LA-TIN": {
+      "scheme": "tax_id",
+      "issuer": "LA"
+    },
+    "LB-CRN": {
+      "scheme": "company_registration",
+      "issuer": "LB"
+    },
+    "LB-NID": {
+      "scheme": "national_id",
+      "issuer": "LB"
+    },
+    "LI-HR": {
+      "scheme": "company_registration",
+      "issuer": "LI"
+    },
+    "LK-NID": {
+      "scheme": "national_id",
+      "issuer": "LK"
+    },
+    "LK-TIN": {
+      "scheme": "tax_id",
+      "issuer": "LK"
+    },
+    "LR-CRN": {
+      "scheme": "company_registration",
+      "issuer": "LR"
+    },
+    "LS-CRN": {
+      "scheme": "company_registration",
+      "issuer": "LS"
+    },
+    "LT-LTPVM": {
+      "scheme": "vat",
+      "issuer": "LT"
+    },
+    "LT-RN": {
+      "scheme": "company_registration",
+      "issuer": "LT"
+    },
+    "LU-RCS": {
+      "scheme": "company_registration",
+      "issuer": "LU"
+    },
+    "LV-PK": {
+      "scheme": "national_id",
+      "issuer": "LV"
+    },
+    "LV-RN": {
+      "scheme": "company_registration",
+      "issuer": "LV"
+    },
+    "LY-NID": {
+      "scheme": "national_id",
+      "issuer": "LY"
+    },
+    "MA-CNSS": {
+      "scheme": "registry_number",
+      "issuer": "MA_CNSS"
+    },
+    "MA-ICE": {
+      "scheme": "company_registration",
+      "issuer": "MA"
+    },
+    "MA-IF": {
+      "scheme": "tax_id",
+      "issuer": "MA"
+    },
+    "MA-NID": {
+      "scheme": "national_id",
+      "issuer": "MA"
+    },
+    "MA-RC": {
+      "scheme": "company_registration",
+      "issuer": "MA"
+    },
+    "MC-NAF": {
+      "scheme": "registry_number",
+      "issuer": "MC_NAF"
+    },
+    "MC-RCI": {
+      "scheme": "company_registration",
+      "issuer": "MC"
+    },
+    "MC-SICFN": {
+      "scheme": "listing_reference",
+      "issuer": "MC_SICFN"
+    },
+    "MC-TVA": {
+      "scheme": "vat",
+      "issuer": "MC"
+    },
+    "MD-IDNO": {
+      "scheme": "company_registration",
+      "issuer": "MD"
+    },
+    "MD-IDNP": {
+      "scheme": "national_id",
+      "issuer": "MD"
+    },
+    "ME-JMBG": {
+      "scheme": "national_id",
+      "issuer": "ME"
+    },
+    "ME-MB": {
+      "scheme": "company_registration",
+      "issuer": "ME"
+    },
+    "ME-PIB": {
+      "scheme": "tax_id",
+      "issuer": "ME"
+    },
+    "MG-CRN": {
+      "scheme": "company_registration",
+      "issuer": "MG"
+    },
+    "MG-NIF": {
+      "scheme": "tax_id",
+      "issuer": "MG"
+    },
+    "MH-EN": {
+      "scheme": "company_registration",
+      "issuer": "MH"
+    },
+    "MH-ID": {
+      "scheme": "company_registration",
+      "issuer": "MH"
+    },
+    "MK-EMBG": {
+      "scheme": "national_id",
+      "issuer": "MK"
+    },
+    "MK-EMBS": {
+      "scheme": "company_registration",
+      "issuer": "MK"
+    },
+    "MK-TIN": {
+      "scheme": "tax_id",
+      "issuer": "MK"
+    },
+    "ML-NID": {
+      "scheme": "national_id",
+      "issuer": "ML"
+    },
+    "ML-RC": {
+      "scheme": "company_registration",
+      "issuer": "ML"
+    },
+    "MM-BC": {
+      "scheme": "registry_number",
+      "issuer": "MM_BC"
+    },
+    "MM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "MM"
+    },
+    "MM-CSC": {
+      "scheme": "national_id",
+      "issuer": "MM"
+    },
+    "MN-CRN": {
+      "scheme": "company_registration",
+      "issuer": "MN"
+    },
+    "MO-BIR": {
+      "scheme": "national_id",
+      "issuer": "MO"
+    },
+    "MO-BRN": {
+      "scheme": "company_registration",
+      "issuer": "MO"
+    },
+    "MR-NIF": {
+      "scheme": "tax_id",
+      "issuer": "MR"
+    },
+    "MR-NNI": {
+      "scheme": "national_id",
+      "issuer": "MR"
+    },
+    "MR-RC": {
+      "scheme": "company_registration",
+      "issuer": "MR"
+    },
+    "MT-CN": {
+      "scheme": "company_registration",
+      "issuer": "MT"
+    },
+    "MT-IBN": {
+      "scheme": "registry_number",
+      "issuer": "MT_IBN"
+    },
+    "MT-ID": {
+      "scheme": "national_id",
+      "issuer": "MT"
+    },
+    "MU-BRNO": {
+      "scheme": "company_registration",
+      "issuer": "MU"
+    },
+    "MU-CN": {
+      "scheme": "company_registration",
+      "issuer": "MU"
+    },
+    "MU-NIC": {
+      "scheme": "national_id",
+      "issuer": "MU"
+    },
+    "MV-CRN": {
+      "scheme": "company_registration",
+      "issuer": "MV"
+    },
+    "MV-NIC": {
+      "scheme": "national_id",
+      "issuer": "MV"
+    },
+    "MV-TIN": {
+      "scheme": "tax_id",
+      "issuer": "MV"
+    },
+    "MW-CRN": {
+      "scheme": "company_registration",
+      "issuer": "MW"
+    },
+    "MX-CURP": {
+      "scheme": "national_id",
+      "issuer": "MX"
+    },
+    "MX-DLN": {
+      "scheme": "driver_license",
+      "issuer": "MX"
+    },
+    "MX-FM": {
+      "person": {
+        "scheme": "registry_number",
+        "issuer": "MX_FM"
+      },
+      "entity": {
+        "scheme": "company_registration",
+        "issuer": "MX"
+      }
+    },
+    "MX-RFC": {
+      "scheme": "tax_id",
+      "issuer": "MX"
+    },
+    "MX-TID": {
+      "scheme": "national_id",
+      "issuer": "MX"
+    },
+    "MY-CRN": {
+      "scheme": "company_registration",
+      "issuer": "MY"
+    },
+    "MY-GST": {
+      "scheme": "vat",
+      "issuer": "MY"
+    },
+    "MY-KDN": {
+      "scheme": "listing_reference",
+      "issuer": "MY_KDN"
+    },
+    "MY-NRIC": {
+      "scheme": "national_id",
+      "issuer": "MY"
+    },
+    "MY-SST": {
+      "scheme": "vat",
+      "issuer": "MY"
+    },
+    "MZ-BI": {
+      "scheme": "national_id",
+      "issuer": "MZ"
+    },
+    "MZ-NUEL": {
+      "scheme": "company_registration",
+      "issuer": "MZ"
+    },
+    "MZ-NUIT": {
+      "scheme": "tax_id",
+      "issuer": "MZ"
+    },
+    "NA-CRN": {
+      "scheme": "company_registration",
+      "issuer": "NA"
+    },
+    "NA-ID": {
+      "scheme": "national_id",
+      "issuer": "NA"
+    },
+    "NC-RIDET": {
+      "scheme": "company_registration",
+      "issuer": "NC"
+    },
+    "NE-NCI": {
+      "scheme": "tax_id",
+      "issuer": "NE"
+    },
+    "NG-RC": {
+      "scheme": "company_registration",
+      "issuer": "NG"
+    },
+    "NG-TIN": {
+      "scheme": "tax_id",
+      "issuer": "NG"
+    },
+    "NI-CI": {
+      "scheme": "national_id",
+      "issuer": "NI"
+    },
+    "NI-RUC": {
+      "scheme": "tax_id",
+      "issuer": "NI"
+    },
+    "NL-BRN": {
+      "scheme": "company_registration",
+      "issuer": "NL"
+    },
+    "NL-BSN": {
+      "scheme": "national_id",
+      "issuer": "NL"
+    },
+    "NL-CRIN": {
+      "scheme": "company_registration",
+      "issuer": "NL"
+    },
+    "NL-KVK": {
+      "scheme": "company_registration",
+      "issuer": "NL"
+    },
+    "NL-RSIN": {
+      "scheme": "tax_id",
+      "issuer": "NL"
+    },
+    "NL-VAT": {
+      "scheme": "vat",
+      "issuer": "NL"
+    },
+    "NO-BIN": {
+      "person": {
+        "scheme": "registry_number",
+        "issuer": "NO_BIN"
+      },
+      "entity": {
+        "scheme": "company_registration",
+        "issuer": "NO"
+      }
+    },
+    "NO-ORGNR": {
+      "scheme": "company_registration",
+      "issuer": "NO"
+    },
+    "NP-CRN": {
+      "scheme": "company_registration",
+      "issuer": "NP"
+    },
+    "NP-NCN": {
+      "scheme": "national_id",
+      "issuer": "NP"
+    },
+    "NP-PAN": {
+      "scheme": "tax_id",
+      "issuer": "NP"
+    },
+    "NZ-CN": {
+      "scheme": "company_registration",
+      "issuer": "NZ"
+    },
+    "NZ-CO": {
+      "scheme": "company_registration",
+      "issuer": "NZ"
+    },
+    "NZ-FSPR": {
+      "scheme": "registry_number",
+      "issuer": "NZ_FSPR"
+    },
+    "NZ-NZBN": {
+      "scheme": "company_registration",
+      "issuer": "NZ"
+    },
+    "NZ-NZPOL": {
+      "scheme": "listing_reference",
+      "issuer": "NZ_NZPOL"
+    },
+    "NZ-NZTSA": {
+      "scheme": "listing_reference",
+      "issuer": "NZ_NZTSA"
+    },
+    "OM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "OM"
+    },
+    "PA-CIP": {
+      "scheme": "national_id",
+      "issuer": "PA"
+    },
+    "PA-DOC": {
+      "scheme": "company_registration",
+      "issuer": "PA"
+    },
+    "PA-FICHA": {
+      "scheme": "company_registration",
+      "issuer": "PA"
+    },
+    "PA-RUC": {
+      "scheme": "tax_id",
+      "issuer": "PA"
+    },
+    "PE-CE": {
+      "scheme": "national_id",
+      "issuer": "PE"
+    },
+    "PE-DNI": {
+      "scheme": "national_id",
+      "issuer": "PE"
+    },
+    "PE-RUC": {
+      "scheme": "tax_id",
+      "issuer": "PE"
+    },
+    "PG-CN": {
+      "scheme": "company_registration",
+      "issuer": "PG"
+    },
+    "PH-AFP": {
+      "scheme": "registry_number",
+      "issuer": "PH_AFP"
+    },
+    "PH-IBP": {
+      "scheme": "registry_number",
+      "issuer": "PH_IBP"
+    },
+    "PH-SEC": {
+      "scheme": "company_registration",
+      "issuer": "PH"
+    },
+    "PH-TIN": {
+      "scheme": "tax_id",
+      "issuer": "PH"
+    },
+    "PK-CNIC": {
+      "scheme": "national_id",
+      "issuer": "PK"
+    },
+    "PK-CRN": {
+      "scheme": "company_registration",
+      "issuer": "PK"
+    },
+    "PK-CUIN": {
+      "scheme": "company_registration",
+      "issuer": "PK"
+    },
+    "PK-NTN": {
+      "scheme": "tax_id",
+      "issuer": "PK"
+    },
+    "PK-STRN": {
+      "scheme": "vat",
+      "issuer": "PK"
+    },
+    "PL-KRS": {
+      "scheme": "company_registration",
+      "issuer": "PL"
+    },
+    "PL-NIP": {
+      "scheme": "tax_id",
+      "issuer": "PL"
+    },
+    "PL-PESEL": {
+      "scheme": "national_id",
+      "issuer": "PL"
+    },
+    "PL-REGON": {
+      "scheme": "company_registration",
+      "issuer": "PL"
+    },
+    "PS-CRN": {
+      "scheme": "company_registration",
+      "issuer": "PS"
+    },
+    "PS-NID": {
+      "scheme": "national_id",
+      "issuer": "PS"
+    },
+    "PT-BI": {
+      "scheme": "national_id",
+      "issuer": "PT"
+    },
+    "PT-NIF": {
+      "scheme": "tax_id",
+      "issuer": "PT"
+    },
+    "PT-NIM": {
+      "scheme": "registry_number",
+      "issuer": "PT_NIM"
+    },
+    "PT-NIP": {
+      "scheme": "national_id",
+      "issuer": "PT"
+    },
+    "PY-CI": {
+      "scheme": "national_id",
+      "issuer": "PY"
+    },
+    "PY-RUC": {
+      "scheme": "tax_id",
+      "issuer": "PY"
+    },
+    "QA-CRN": {
+      "scheme": "company_registration",
+      "issuer": "QA"
+    },
+    "QA-NID": {
+      "scheme": "national_id",
+      "issuer": "QA"
+    },
+    "RE-RCS": {
+      "scheme": "company_registration",
+      "issuer": "RE"
+    },
+    "RE-SIRET": {
+      "scheme": "company_registration",
+      "issuer": "RE"
+    },
+    "RO-CI": {
+      "scheme": "national_id",
+      "issuer": "RO"
+    },
+    "RO-CIF": {
+      "scheme": "tax_id",
+      "issuer": "RO"
+    },
+    "RO-CNP": {
+      "scheme": "national_id",
+      "issuer": "RO"
+    },
+    "RO-CRN": {
+      "scheme": "company_registration",
+      "issuer": "RO"
+    },
+    "RS-BLK": {
+      "scheme": "identity_card",
+      "issuer": "RS"
+    },
+    "RS-JMBG": {
+      "scheme": "national_id",
+      "issuer": "RS"
+    },
+    "RS-MB": {
+      "scheme": "company_registration",
+      "issuer": "RS"
+    },
+    "RS-PIB": {
+      "scheme": "tax_id",
+      "issuer": "RS"
+    },
+    "RU-GGN": {
+      "scheme": "company_registration",
+      "issuer": "RU"
+    },
+    "RU-INN": {
+      "scheme": "tax_id",
+      "issuer": "RU"
+    },
+    "RU-OGRN": {
+      "scheme": "company_registration",
+      "issuer": "RU"
+    },
+    "RU-OKPO": {
+      "scheme": "registry_number",
+      "issuer": "RU_OKPO"
+    },
+    "RU-RUBIK": {
+      "scheme": "registry_number",
+      "issuer": "RU_RUBIK"
+    },
+    "RU-SNILS": {
+      "scheme": "national_id",
+      "issuer": "RU"
+    },
+    "RW-TIN": {
+      "scheme": "tax_id",
+      "issuer": "RW"
+    },
+    "SA-CICN": {
+      "scheme": "national_id",
+      "issuer": "SA"
+    },
+    "SA-CRN": {
+      "scheme": "company_registration",
+      "issuer": "SA"
+    },
+    "SA-NIC": {
+      "scheme": "national_id",
+      "issuer": "SA"
+    },
+    "SA-RID": {
+      "scheme": "national_id",
+      "issuer": "SA"
+    },
+    "SA-VAT": {
+      "scheme": "vat",
+      "issuer": "SA"
+    },
+    "SB-CN": {
+      "scheme": "company_registration",
+      "issuer": "SB"
+    },
+    "SC-NIC": {
+      "scheme": "national_id",
+      "issuer": "SC"
+    },
+    "SC-SBN": {
+      "scheme": "company_registration",
+      "issuer": "SC"
+    },
+    "SE-LMA": {
+      "scheme": "identity_card",
+      "issuer": "SE"
+    },
+    "SE-ORGNR": {
+      "scheme": "company_registration",
+      "issuer": "SE"
+    },
+    "SE-PERNR": {
+      "scheme": "national_id",
+      "issuer": "SE"
+    },
+    "SE-SAMNR": {
+      "scheme": "national_id",
+      "issuer": "SE"
+    },
+    "SE-VAT": {
+      "scheme": "vat",
+      "issuer": "SE"
+    },
+    "SG-BRN": {
+      "scheme": "company_registration",
+      "issuer": "SG"
+    },
+    "SG-NRIC": {
+      "scheme": "national_id",
+      "issuer": "SG"
+    },
+    "SI-BLK": {
+      "scheme": "identity_card",
+      "issuer": "SI"
+    },
+    "SI-MS": {
+      "scheme": "company_registration",
+      "issuer": "SI"
+    },
+    "SI-TIN": {
+      "scheme": "tax_id",
+      "issuer": "SI"
+    },
+    "SK-DIC": {
+      "scheme": "vat",
+      "issuer": "SK"
+    },
+    "SK-ICO": {
+      "scheme": "company_registration",
+      "issuer": "SK"
+    },
+    "SK-RC": {
+      "scheme": "national_id",
+      "issuer": "SK"
+    },
+    "SL-CRN": {
+      "scheme": "company_registration",
+      "issuer": "SL"
+    },
+    "SM-COE": {
+      "scheme": "tax_id",
+      "issuer": "SM"
+    },
+    "SM-ISS": {
+      "scheme": "national_id",
+      "issuer": "SM"
+    },
+    "SN-NINEA": {
+      "scheme": "tax_id",
+      "issuer": "SN"
+    },
+    "SN-PRN": {
+      "scheme": "national_id",
+      "issuer": "SN"
+    },
+    "SN-RCCM": {
+      "scheme": "company_registration",
+      "issuer": "SN"
+    },
+    "SO-CRN": {
+      "scheme": "company_registration",
+      "issuer": "SO"
+    },
+    "SS-CRN": {
+      "scheme": "company_registration",
+      "issuer": "SS"
+    },
+    "ST-BI": {
+      "scheme": "national_id",
+      "issuer": "ST"
+    },
+    "ST-CRN": {
+      "scheme": "company_registration",
+      "issuer": "ST"
+    },
+    "ST-CTN": {
+      "scheme": "tax_id",
+      "issuer": "ST"
+    },
+    "SV-DUI": {
+      "scheme": "national_id",
+      "issuer": "SV"
+    },
+    "SV-NIT": {
+      "scheme": "tax_id",
+      "issuer": "SV"
+    },
+    "SZ-CTN": {
+      "scheme": "tax_id",
+      "issuer": "SZ"
+    },
+    "TD-NIFU": {
+      "scheme": "tax_id",
+      "issuer": "TD"
+    },
+    "TH-BRN": {
+      "scheme": "company_registration",
+      "issuer": "TH"
+    },
+    "TH-NID": {
+      "scheme": "national_id",
+      "issuer": "TH"
+    },
+    "TJ-INN": {
+      "scheme": "tax_id",
+      "issuer": "TJ"
+    },
+    "TM-INN": {
+      "scheme": "tax_id",
+      "issuer": "TM"
+    },
+    "TN-CNI": {
+      "scheme": "national_id",
+      "issuer": "TN"
+    },
+    "TN-IU": {
+      "scheme": "company_registration",
+      "issuer": "TN"
+    },
+    "TN-RC": {
+      "scheme": "company_registration",
+      "issuer": "TN"
+    },
+    "TO-CN": {
+      "scheme": "company_registration",
+      "issuer": "TO"
+    },
+    "TR-CRN": {
+      "scheme": "company_registration",
+      "issuer": "TR"
+    },
+    "TR-CRSN": {
+      "scheme": "company_registration",
+      "issuer": "TR"
+    },
+    "TR-NID": {
+      "scheme": "national_id",
+      "issuer": "TR"
+    },
+    "TR-TIN": {
+      "scheme": "tax_id",
+      "issuer": "TR"
+    },
+    "TT-CRN": {
+      "scheme": "company_registration",
+      "issuer": "TT"
+    },
+    "TW-BAN": {
+      "scheme": "company_registration",
+      "issuer": "TW"
+    },
+    "TW-NIC": {
+      "scheme": "national_id",
+      "issuer": "TW"
+    },
+    "TZ-CRN": {
+      "scheme": "company_registration",
+      "issuer": "TZ"
+    },
+    "UA-EGR": {
+      "scheme": "company_registration",
+      "issuer": "UA"
+    },
+    "UA-INN": {
+      "scheme": "tax_id",
+      "issuer": "UA"
+    },
+    "UA-MFO": {
+      "scheme": "registry_number",
+      "issuer": "UA_MFO"
+    },
+    "UA-UNZR": {
+      "scheme": "national_id",
+      "issuer": "UA"
+    },
+    "UG-CRN": {
+      "scheme": "company_registration",
+      "issuer": "UG"
+    },
+    "UNK-BRN": {
+      "scheme": "company_registration",
+      "issuer_from": "CITIZENSHIP"
+    },
+    "UNK-CRN": {
+      "scheme": "company_registration",
+      "issuer_from": "CITIZENSHIP"
+    },
+    "UNK-MMSI": {
+      "scheme": "mmsi"
+    },
+    "UNK-NID": {
+      "scheme": "national_id",
+      "issuer_from": "CITIZENSHIP"
+    },
+    "UNK-TAX": {
+      "scheme": "tax_id",
+      "issuer_from": "CITIZENSHIP"
+    },
+    "UNK-UNKWN": {
+      "scheme": "unclassified_identifier"
+    },
+    "UNK-VAT": {
+      "scheme": "vat",
+      "issuer_from": "CITIZENSHIP"
+    },
+    "US-CAID": {
+      "scheme": "identity_card",
+      "issuer": "US-CA"
+    },
+    "US-FLID": {
+      "scheme": "identity_card",
+      "issuer": "US-FL"
+    },
+    "US-NSDN": {
+      "scheme": "listing_reference",
+      "issuer": "US_NSDN"
+    },
+    "US-OSDN": {
+      "scheme": "listing_reference",
+      "issuer": "US_OSDN"
+    },
+    "US-TIN": {
+      "scheme": "tax_id",
+      "issuer": "US"
+    },
+    "UY-CI": {
+      "scheme": "national_id",
+      "issuer": "UY"
+    },
+    "UY-RUC": {
+      "scheme": "tax_id",
+      "issuer": "UY"
+    },
+    "UZ-INN": {
+      "scheme": "tax_id",
+      "issuer": "UZ"
+    },
+    "UZ-OKPO": {
+      "scheme": "registry_number",
+      "issuer": "UZ_OKPO"
+    },
+    "UZ-PINFL": {
+      "scheme": "national_id",
+      "issuer": "UZ"
+    },
+    "VC-CRN": {
+      "scheme": "company_registration",
+      "issuer": "VC"
+    },
+    "VE-CI": {
+      "scheme": "national_id",
+      "issuer": "VE"
+    },
+    "VE-RIF": {
+      "scheme": "tax_id",
+      "issuer": "VE"
+    },
+    "VG-CRN": {
+      "scheme": "company_registration",
+      "issuer": "VG"
+    },
+    "VN-CCCD": {
+      "scheme": "national_id",
+      "issuer": "VN"
+    },
+    "VN-CMND": {
+      "scheme": "national_id",
+      "issuer": "VN"
+    },
+    "VN-ECN": {
+      "scheme": "company_registration",
+      "issuer": "VN"
+    },
+    "VN-UBCK": {
+      "scheme": "registry_number",
+      "issuer": "VN_UBCK"
+    },
+    "VU-CRN": {
+      "scheme": "company_registration",
+      "issuer": "VU"
+    },
+    "WS-CN": {
+      "scheme": "company_registration",
+      "issuer": "WS"
+    },
+    "YE-NID": {
+      "scheme": "national_id",
+      "issuer": "YE"
+    },
+    "ZA-CRN": {
+      "scheme": "company_registration",
+      "issuer": "ZA"
+    },
+    "ZA-CTN": {
+      "scheme": "tax_id",
+      "issuer": "ZA"
+    },
+    "ZA-NID": {
+      "scheme": "national_id",
+      "issuer": "ZA"
+    },
+    "ZM-CRN": {
+      "scheme": "company_registration",
+      "issuer": "ZM"
+    },
+    "ZM-NRC": {
+      "scheme": "national_id",
+      "issuer": "ZM"
+    },
+    "ZM-TPIN": {
+      "scheme": "tax_id",
+      "issuer": "ZM"
+    },
+    "ZW-CRN": {
+      "scheme": "company_registration",
+      "issuer": "ZW"
+    },
+    "ZW-NID": {
+      "scheme": "national_id",
+      "issuer": "ZW"
+    },
+    "ZW-TIN": {
+      "scheme": "tax_id",
+      "issuer": "ZW"
+    }
+  }
+}

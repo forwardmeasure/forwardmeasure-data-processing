@@ -33,7 +33,23 @@ public class PipelineRunDispatcher {
   public record DispatchReceipt(
       String childKind, String childName, String childUid, String externalJobId) {}
 
-  public record ObservedStatus(RunState state, String message, String externalJobId) {}
+  /**
+   * What the cluster reports about a dispatched run. Once the run has ended, {@code
+   * terminationMessage} is what its runner wrote to its Kubernetes termination message (the run
+   * outcome), or {@code null} with {@code noTerminationMessage} saying why there is none.
+   */
+  public record ObservedStatus(
+      RunState state,
+      String message,
+      String externalJobId,
+      String terminationMessage,
+      String noTerminationMessage) {
+
+    /** A run still going, or one whose cluster port reads no termination message. */
+    public ObservedStatus(RunState state, String message, String externalJobId) {
+      this(state, message, externalJobId, null, null);
+    }
+  }
 
   private final PipelineRunRepository runs;
   private final ClusterDispatchPort cluster;
@@ -85,7 +101,11 @@ public class PipelineRunDispatcher {
       if (observed.isPresent()) {
         ObservedStatus status = observed.get();
         if (status.state() != null && status.state() != run.getState()) {
-          run.transitionTo(status.state(), status.message());
+          if (isTerminal(status.state())) {
+            finish(run, status);
+          } else {
+            run.transitionTo(status.state(), status.message());
+          }
           handled++;
         } else if (status.message() != null && !status.message().equals(run.getMessage())) {
           run.transitionTo(run.getState(), status.message());
@@ -106,5 +126,41 @@ public class PipelineRunDispatcher {
       runs.flush();
     }
     return handled;
+  }
+
+  private static boolean isTerminal(RunState state) {
+    return state == RunState.SUCCEEDED || state == RunState.FAILED || state == RunState.CANCELLED;
+  }
+
+  /**
+   * Ends {@code run} in the observed terminal state with the outcome its runner reported. A
+   * termination message that is not a run outcome is not stored, and the run's message says why, as
+   * it does when there is none: the run never shows counts it did not get, and never hides that it
+   * got none.
+   */
+  private static void finish(PipelineRunEntity run, ObservedStatus status) {
+    String outcome = status.terminationMessage();
+    String noOutcome = null;
+    if (outcome == null) {
+      noOutcome =
+          status.noTerminationMessage() == null
+              ? "the cluster reported no termination message"
+              : status.noTerminationMessage();
+    } else {
+      try {
+        RunOutcomes.fromTerminationMessage(outcome);
+      } catch (IllegalArgumentException invalid) {
+        noOutcome =
+            "the runner's termination message is not a run outcome: " + invalid.getMessage();
+        outcome = null;
+      }
+    }
+    String message = status.message();
+    if (noOutcome != null) {
+      message = (message == null ? "" : message + "; ") + "no run outcome: " + noOutcome;
+    }
+    if (run.transitionTo(status.state(), message) && outcome != null) {
+      run.recordOutcome(outcome);
+    }
   }
 }

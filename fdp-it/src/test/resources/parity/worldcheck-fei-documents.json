@@ -1,0 +1,559 @@
+{
+  "generated_by" : "forwardmeasure-entity-intelligence-worker-common FdpWorldCheckParityGoldenTest",
+  "records" : [ {
+    "uid" : "2001",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2001",
+      "entity_kind" : "person",
+      "listing_categories" : [ "political_individual" ],
+      "names" : [ {
+        "value" : "Example, Alex",
+        "name_type" : "PRIMARY"
+      }, {
+        "value" : "A. Example",
+        "name_type" : "ALIAS"
+      }, {
+        "value" : "Al Ex",
+        "name_type" : "ALIAS"
+      }, {
+        "value" : "Aleks Example",
+        "name_type" : "ALIAS"
+      }, {
+        "value" : "AE",
+        "name_type" : "LOW_QUALITY"
+      } ],
+      "nationalities" : [ "FR" ],
+      "countries" : [ "FR", "GB" ],
+      "locations" : [ {
+        "city" : "Paris",
+        "state_or_province" : "Ile-de-France",
+        "country_name" : "FRANCE",
+        "country_code" : "FR"
+      }, {
+        "country_name" : "United Kingdom",
+        "country_code" : "GB"
+      } ],
+      "location_country_codes" : [ "FR", "GB" ],
+      "identifiers" : [ {
+        "scheme" : "passport",
+        "value_raw" : "P1234567",
+        "match_value" : "FR:P1234567",
+        "issuer" : "FR"
+      }, {
+        "scheme" : "passport",
+        "value_raw" : "XX1234",
+        "match_value" : "FR:XX1234",
+        "issuer" : "FR"
+      }, {
+        "scheme" : "tax_id",
+        "value_raw" : "AB12345",
+        "match_value" : "AD:AB12345",
+        "issuer" : "AD"
+      }, {
+        "scheme" : "registry_number",
+        "value_raw" : "A123",
+        "match_value" : "CO_MM:A123",
+        "issuer" : "CO_MM"
+      }, {
+        "scheme" : "national_id",
+        "value_raw" : "123456789",
+        "match_value" : "US:123456789",
+        "issuer" : "US"
+      } ],
+      "dates" : [ "1970-01-31" ],
+      "date_details" : [ {
+        "value" : "1970-01-31",
+        "precision" : "DAY"
+      }, {
+        "value" : "1971",
+        "precision" : "YEAR"
+      }, {
+        "value" : "1970-05",
+        "precision" : "MONTH"
+      } ],
+      "title" : "Dr",
+      "source_categories" : [ "POLITICAL INDIVIDUAL" ],
+      "source_subcategories" : [ "PEP N" ],
+      "position" : "Minister of Examples",
+      "age" : 52,
+      "place_of_birth" : "Paris",
+      "deceased" : false,
+      "company_ids" : [ "2003" ],
+      "linked_record_ids" : [ "2002" ],
+      "further_information" : "Synthetic note.",
+      "keywords" : [ "KW1", "KW2" ],
+      "external_sources" : [ "https://www.example.org/a", "https://example.org/b" ],
+      "external_source_domains" : [ "example.org" ],
+      "update_category" : "C2",
+      "entered_date" : "2010-02-03",
+      "updated_date" : "2020-05-06",
+      "editor" : "ed1",
+      "age_as_of_date" : "2022-01-01",
+      "pep_roles" : [ "Role A", "Role B" ],
+      "pep_status" : "Active",
+      "special_interest_categories" : [ "PEP", "Adverse Media" ],
+      "categories" : [ "pep", "adverse_media" ],
+      "source_data" : {
+        "UID" : "2001",
+        "LAST NAME" : "Example",
+        "FIRST NAME" : "Alex",
+        "ALIASES" : "A. Example;Al Ex",
+        "LOW QUALITY ALIASES" : "AE",
+        "ALTERNATIVE SPELLING" : "Aleks Example",
+        "CATEGORY" : "POLITICAL INDIVIDUAL",
+        "TITLE" : "Dr",
+        "SUB-CATEGORY" : "PEP N",
+        "POSITION" : "Minister of Examples",
+        "AGE" : "52",
+        "DOB" : "1970/01/31",
+        "DOBS" : "1971/00/00;1970/05/00",
+        "PLACE OF BIRTH" : "Paris",
+        "DECEASED" : "N",
+        "PASSPORTS" : "P1234567;XX1234",
+        "SSN" : "123456789",
+        "IDENTIFICATION NUMBERS" : "{AD-NRT}AB12345;{NO-SUCH}77;{CO-MM}A123",
+        "LOCATIONS" : "~ Paris, Ile-de-France ~ FRANCE;~ ~ United Kingdom",
+        "COUNTRIES" : "France;United Kingdom",
+        "CITIZENSHIP" : "France",
+        "COMPANIES" : "2003",
+        "E/I" : "M",
+        "LINKED TO" : "2002",
+        "FURTHER INFORMATION" : "Synthetic note.",
+        "KEYWORDS" : "KW1~KW2",
+        "EXTERNAL SOURCES" : "https://www.example.org/a. https://example.org/b",
+        "UPDATE CATEGORY" : "C2",
+        "ENTERED" : "2010/02/03",
+        "UPDATED" : "2020/05/06",
+        "EDITOR" : "ed1",
+        "AGE DATE (AS OF DATE)" : "2022/01/01",
+        "PEP ROLES" : "Role A~Role B",
+        "PEP STATUS" : "Active",
+        "SPECIAL INTEREST CATEGORIES" : "PEP;Adverse Media"
+      }
+    },
+    "refusals" : [ "unmapped_identifier_label" ]
+  }, {
+    "uid" : "2002",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2002",
+      "entity_kind" : "organization",
+      "listing_categories" : [ "corporate" ],
+      "names" : [ {
+        "value" : "Example Holdings",
+        "name_type" : "PRIMARY"
+      }, {
+        "value" : "EH Ltd",
+        "name_type" : "ALIAS"
+      } ],
+      "countries" : [ "GB" ],
+      "locations" : [ {
+        "city" : "London",
+        "country_name" : "UNITED KINGDOM",
+        "country_code" : "GB"
+      } ],
+      "location_country_codes" : [ "GB" ],
+      "identifiers" : [ {
+        "scheme" : "unclassified_identifier",
+        "value_raw" : "P7654321",
+        "match_value" : "PASSPORTS:P7654321",
+        "issuer" : "PASSPORTS"
+      }, {
+        "scheme" : "company_registration",
+        "value_raw" : "01234567",
+        "match_value" : "GB:01234567",
+        "issuer" : "GB"
+      }, {
+        "scheme" : "unclassified_identifier",
+        "value_raw" : "AB12345",
+        "match_value" : "FR_CNI:AB12345",
+        "issuer" : "FR_CNI"
+      }, {
+        "scheme" : "swift_bic",
+        "value_raw" : "DEUTDEFF",
+        "match_value" : "DEUTDEFF"
+      } ],
+      "dates" : [ "2001-01-01" ],
+      "date_details" : [ {
+        "value" : "2001-01-01",
+        "precision" : "DAY"
+      } ],
+      "source_categories" : [ "CORPORATE" ],
+      "company_ids" : [ "2003" ],
+      "external_source_domains" : [ "example.net" ],
+      "entered_date" : "2011-01-01",
+      "updated_date" : "2021-02-03",
+      "special_interest_categories" : [ "Sanctions Related", "Unknown Thing" ],
+      "categories" : [ "sanctions" ],
+      "source_data" : {
+        "UID" : "2002",
+        "LAST NAME" : "Example Holdings",
+        "FIRST NAME" : "",
+        "ALIASES" : "EH Ltd",
+        "LOW QUALITY ALIASES" : "",
+        "ALTERNATIVE SPELLING" : "",
+        "CATEGORY" : "CORPORATE",
+        "TITLE" : "",
+        "SUB-CATEGORY" : "",
+        "POSITION" : "",
+        "AGE" : "",
+        "DOB" : "2001/01/01",
+        "DOBS" : "",
+        "PLACE OF BIRTH" : "",
+        "DECEASED" : "",
+        "PASSPORTS" : "P7654321",
+        "SSN" : "",
+        "IDENTIFICATION NUMBERS" : "{GB-CH}01234567;{FR-CNI}AB12345;{INT-BIC}DEUTDEFF",
+        "LOCATIONS" : "~ London ~ UNITED KINGDOM",
+        "COUNTRIES" : "United Kingdom",
+        "CITIZENSHIP" : "",
+        "COMPANIES" : "2003",
+        "E/I" : "E",
+        "LINKED TO" : "",
+        "FURTHER INFORMATION" : "",
+        "KEYWORDS" : "",
+        "EXTERNAL SOURCES" : "www.example.net",
+        "UPDATE CATEGORY" : "",
+        "ENTERED" : "2011/01/01",
+        "UPDATED" : "2021/02/03",
+        "EDITOR" : "",
+        "AGE DATE (AS OF DATE)" : "",
+        "PEP ROLES" : "",
+        "PEP STATUS" : "",
+        "SPECIAL INTEREST CATEGORIES" : "Sanctions Related;Unknown Thing"
+      }
+    },
+    "refusals" : [ ]
+  }, {
+    "uid" : "2003",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2003",
+      "entity_kind" : "physical_asset",
+      "entity_subtype" : "vessel",
+      "listing_categories" : [ "vessel" ],
+      "names" : [ {
+        "value" : "Example Star",
+        "name_type" : "PRIMARY"
+      } ],
+      "identifiers" : [ {
+        "scheme" : "imo_number",
+        "value_raw" : "9074729",
+        "match_value" : "9074729"
+      } ],
+      "date_details" : [ {
+        "value" : "1998",
+        "precision" : "YEAR"
+      } ],
+      "source_categories" : [ "VESSEL" ],
+      "further_information" : "A synthetic vessel.",
+      "source_data" : {
+        "UID" : "2003",
+        "LAST NAME" : "Example Star",
+        "FIRST NAME" : "",
+        "ALIASES" : "",
+        "LOW QUALITY ALIASES" : "",
+        "ALTERNATIVE SPELLING" : "",
+        "CATEGORY" : "VESSEL",
+        "TITLE" : "",
+        "SUB-CATEGORY" : "",
+        "POSITION" : "",
+        "AGE" : "",
+        "DOB" : "",
+        "DOBS" : "1998/00/00",
+        "PLACE OF BIRTH" : "",
+        "DECEASED" : "",
+        "PASSPORTS" : "",
+        "SSN" : "",
+        "IDENTIFICATION NUMBERS" : "{INT-IMO}9074729",
+        "LOCATIONS" : "",
+        "COUNTRIES" : "",
+        "CITIZENSHIP" : "",
+        "COMPANIES" : "",
+        "E/I" : "E",
+        "LINKED TO" : "",
+        "FURTHER INFORMATION" : "A synthetic vessel.",
+        "KEYWORDS" : "",
+        "EXTERNAL SOURCES" : "",
+        "UPDATE CATEGORY" : "",
+        "ENTERED" : "",
+        "UPDATED" : "",
+        "EDITOR" : "",
+        "AGE DATE (AS OF DATE)" : "",
+        "PEP ROLES" : "",
+        "PEP STATUS" : "",
+        "SPECIAL INTEREST CATEGORIES" : ""
+      }
+    },
+    "refusals" : [ ]
+  }, {
+    "uid" : "2004",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2004",
+      "entity_kind" : "person",
+      "listing_categories" : [ "individual" ],
+      "names" : [ {
+        "value" : "Sam",
+        "name_type" : "PRIMARY"
+      } ],
+      "nationalities" : [ "FR", "DE" ],
+      "identifiers" : [ {
+        "scheme" : "passport",
+        "value_raw" : "P5550001",
+        "match_value" : "UNDETERMINED:P5550001",
+        "issuer" : "UNDETERMINED"
+      }, {
+        "scheme" : "identity_card",
+        "value_raw" : "D1234567",
+        "match_value" : "US-CA:D1234567",
+        "issuer" : "US-CA"
+      }, {
+        "scheme" : "driver_license",
+        "value_raw" : "DL12345",
+        "match_value" : "CA:DL12345",
+        "issuer" : "CA"
+      } ],
+      "date_details" : [ {
+        "value" : "1980-02",
+        "precision" : "MONTH"
+      } ],
+      "title" : "Mr",
+      "source_categories" : [ "INDIVIDUAL" ],
+      "deceased" : true,
+      "keywords" : [ "KW3" ],
+      "source_data" : {
+        "UID" : "2004",
+        "LAST NAME" : "",
+        "FIRST NAME" : "Sam",
+        "ALIASES" : "",
+        "LOW QUALITY ALIASES" : "",
+        "ALTERNATIVE SPELLING" : "",
+        "CATEGORY" : "INDIVIDUAL",
+        "TITLE" : "Mr",
+        "SUB-CATEGORY" : "",
+        "POSITION" : "",
+        "AGE" : "abc",
+        "DOB" : "1980/02/00",
+        "DOBS" : "",
+        "PLACE OF BIRTH" : "",
+        "DECEASED" : "Y",
+        "PASSPORTS" : "P5550001",
+        "SSN" : "",
+        "IDENTIFICATION NUMBERS" : "{US-CAID}D1234567;{CA-DLN}DL12345",
+        "LOCATIONS" : "",
+        "COUNTRIES" : "",
+        "CITIZENSHIP" : "France;Germany",
+        "COMPANIES" : "",
+        "E/I" : "F",
+        "LINKED TO" : "",
+        "FURTHER INFORMATION" : "",
+        "KEYWORDS" : "~KW3~",
+        "EXTERNAL SOURCES" : "",
+        "UPDATE CATEGORY" : "",
+        "ENTERED" : "",
+        "UPDATED" : "",
+        "EDITOR" : "",
+        "AGE DATE (AS OF DATE)" : "",
+        "PEP ROLES" : "",
+        "PEP STATUS" : "",
+        "SPECIAL INTEREST CATEGORIES" : ""
+      }
+    },
+    "refusals" : [ "value_type_mismatch" ]
+  }, {
+    "uid" : "2005",
+    "status" : "FAILED",
+    "failure_code" : "unmapped_category",
+    "refusals" : [ ]
+  }, {
+    "uid" : "2006",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2006",
+      "entity_kind" : "location",
+      "entity_subtype" : "address",
+      "listing_categories" : [ "address" ],
+      "names" : [ {
+        "value" : "1 Example Street",
+        "name_type" : "PRIMARY"
+      } ],
+      "countries" : [ "US" ],
+      "locations" : [ {
+        "city" : "Springfield",
+        "state_or_province" : "Illinois",
+        "country_name" : "UNITED STATES",
+        "country_code" : "US"
+      } ],
+      "location_country_codes" : [ "US" ],
+      "source_categories" : [ "ADDRESS" ],
+      "source_data" : {
+        "UID" : "2006",
+        "LAST NAME" : "1 Example Street",
+        "FIRST NAME" : "",
+        "ALIASES" : "",
+        "LOW QUALITY ALIASES" : "",
+        "ALTERNATIVE SPELLING" : "",
+        "CATEGORY" : "ADDRESS",
+        "TITLE" : "",
+        "SUB-CATEGORY" : "",
+        "POSITION" : "",
+        "AGE" : "",
+        "DOB" : "",
+        "DOBS" : "",
+        "PLACE OF BIRTH" : "",
+        "DECEASED" : "",
+        "PASSPORTS" : "",
+        "SSN" : "",
+        "IDENTIFICATION NUMBERS" : "",
+        "LOCATIONS" : "~ Springfield, Illinois ~ UNITED STATES",
+        "COUNTRIES" : "United States",
+        "CITIZENSHIP" : "",
+        "COMPANIES" : "",
+        "E/I" : "E",
+        "LINKED TO" : "",
+        "FURTHER INFORMATION" : "",
+        "KEYWORDS" : "",
+        "EXTERNAL SOURCES" : "",
+        "UPDATE CATEGORY" : "",
+        "ENTERED" : "",
+        "UPDATED" : "",
+        "EDITOR" : "",
+        "AGE DATE (AS OF DATE)" : "",
+        "PEP ROLES" : "",
+        "PEP STATUS" : "",
+        "SPECIAL INTEREST CATEGORIES" : ""
+      }
+    },
+    "refusals" : [ ]
+  }, {
+    "uid" : "2007",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2007",
+      "entity_kind" : "person",
+      "listing_categories" : [ "individual" ],
+      "names" : [ {
+        "value" : "Example, Jo",
+        "name_type" : "PRIMARY"
+      }, {
+        "value" : "jo example",
+        "name_type" : "ALIAS"
+      } ],
+      "nationalities" : [ "US" ],
+      "identifiers" : [ {
+        "scheme" : "masked_identifier",
+        "value_raw" : "XXX-XX-1234",
+        "match_value" : "US_SSN:XXXXX1234",
+        "issuer" : "US_SSN"
+      }, {
+        "scheme" : "national_id",
+        "value_raw" : "123-45-6789",
+        "match_value" : "US:123456789",
+        "issuer" : "US"
+      } ],
+      "source_categories" : [ "INDIVIDUAL" ],
+      "linked_record_ids" : [ "2001", "2002" ],
+      "update_category" : "C1",
+      "source_data" : {
+        "UID" : "2007",
+        "LAST NAME" : "Example",
+        "FIRST NAME" : "Jo",
+        "ALIASES" : "jo example;JO EXAMPLE",
+        "LOW QUALITY ALIASES" : "",
+        "ALTERNATIVE SPELLING" : "",
+        "CATEGORY" : "INDIVIDUAL",
+        "TITLE" : "",
+        "SUB-CATEGORY" : "",
+        "POSITION" : "",
+        "AGE" : "",
+        "DOB" : "",
+        "DOBS" : "",
+        "PLACE OF BIRTH" : "",
+        "DECEASED" : "",
+        "PASSPORTS" : "",
+        "SSN" : "XXX-XX-1234;123-45-6789",
+        "IDENTIFICATION NUMBERS" : "",
+        "LOCATIONS" : "",
+        "COUNTRIES" : "",
+        "CITIZENSHIP" : "United States",
+        "COMPANIES" : "",
+        "E/I" : "M",
+        "LINKED TO" : "2001;2002",
+        "FURTHER INFORMATION" : "",
+        "KEYWORDS" : "",
+        "EXTERNAL SOURCES" : "",
+        "UPDATE CATEGORY" : "C1",
+        "ENTERED" : "",
+        "UPDATED" : "",
+        "EDITOR" : "",
+        "AGE DATE (AS OF DATE)" : "",
+        "PEP ROLES" : "",
+        "PEP STATUS" : "",
+        "SPECIAL INTEREST CATEGORIES" : ""
+      }
+    },
+    "refusals" : [ ]
+  }, {
+    "uid" : "2008",
+    "status" : "INGESTED",
+    "document" : {
+      "uid" : "2008",
+      "entity_kind" : "person",
+      "listing_categories" : [ "individual", "financial_crime" ],
+      "names" : [ {
+        "value" : "Unknown-Person",
+        "name_type" : "PRIMARY"
+      } ],
+      "nationalities" : [ "DE" ],
+      "identifiers" : [ {
+        "scheme" : "national_id",
+        "value_raw" : "N998877",
+        "match_value" : "DE:N998877",
+        "issuer" : "DE"
+      } ],
+      "source_categories" : [ "INDIVIDUAL", "CRIME - FINANCIAL" ],
+      "special_interest_categories" : [ "Enforcement" ],
+      "categories" : [ "enforcement" ],
+      "source_data" : {
+        "UID" : "2008",
+        "LAST NAME" : "Unknown-Person",
+        "FIRST NAME" : "",
+        "ALIASES" : "",
+        "LOW QUALITY ALIASES" : "",
+        "ALTERNATIVE SPELLING" : "",
+        "CATEGORY" : "INDIVIDUAL;CRIME - FINANCIAL",
+        "TITLE" : "",
+        "SUB-CATEGORY" : "",
+        "POSITION" : "",
+        "AGE" : "",
+        "DOB" : "1975/13/40",
+        "DOBS" : "",
+        "PLACE OF BIRTH" : "",
+        "DECEASED" : "",
+        "PASSPORTS" : "",
+        "SSN" : "",
+        "IDENTIFICATION NUMBERS" : "{UNK-NID}N998877;{NO-SUCH}5",
+        "LOCATIONS" : "",
+        "COUNTRIES" : "",
+        "CITIZENSHIP" : "Germany",
+        "COMPANIES" : "",
+        "E/I" : "U",
+        "LINKED TO" : "",
+        "FURTHER INFORMATION" : "",
+        "KEYWORDS" : "",
+        "EXTERNAL SOURCES" : "",
+        "UPDATE CATEGORY" : "",
+        "ENTERED" : "",
+        "UPDATED" : "",
+        "EDITOR" : "",
+        "AGE DATE (AS OF DATE)" : "",
+        "PEP ROLES" : "",
+        "PEP STATUS" : "",
+        "SPECIAL INTEREST CATEGORIES" : "Enforcement"
+      }
+    },
+    "refusals" : [ "unmapped_identifier_label", "invalid_date" ]
+  } ]
+}

@@ -1,6 +1,6 @@
 package com.forwardmeasure.dataprocessing.operator;
 
-import com.forwardmeasure.dataprocessing.api.FileBackedSecretResolver;
+import com.forwardmeasure.dataprocessing.api.RunnerEnvironment;
 import com.forwardmeasure.dataprocessing.api.SchemaResolver;
 import com.forwardmeasure.dataprocessing.api.SecretResolver;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
@@ -34,21 +34,21 @@ public final class DataPipelineOperatorMain {
   private DataPipelineOperatorMain() {}
 
   public static void main(String[] args) throws IOException {
-    int healthPort = Integer.parseInt(env("FDP_HEALTH_PORT", "8080"));
-    String watchedNamespaces = env("FDP_WATCHED_NAMESPACES", env("POD_NAMESPACE", "default"));
-    String flinkImage =
-        env("FDP_FLINK_RUNNER_IMAGE", "docker.io/forwardmeasure/fdp-flink-runner:0.1.0-SNAPSHOT");
-    String jarUri = env("FDP_RUNNER_JAR_URI", "local:///opt/fdp/fdp-runner.jar");
-    String flinkVersion = env("FDP_FLINK_VERSION", "v2_2");
-    String runnerSa = env("FDP_RUNNER_SERVICE_ACCOUNT", "fdp-runner");
-    String pulsarUrl =
-        env(
-            "FDP_PULSAR_SERVICE_URL",
-            "pulsar://pulsar-cluster-broker.pulsar.svc.cluster.local:6650");
-    String pulsarAuthSecretName = env("FDP_PULSAR_AUTH_SECRET_NAME", "");
-    Path schemaRoot = Path.of(env("FDP_ALLOWED_SCHEMA_ROOT", "/etc/fdp/schemas"));
-    Path secretsDir = Path.of(env("FDP_SECRETS_DIR", "/var/run/fdp/secrets"));
-    boolean enforceNsTenant = Boolean.parseBoolean(env("FDP_ENFORCE_NAMESPACE_TENANT", "true"));
+    // Every setting comes from FDP's chart; none is assumed.
+    int healthPort = Integer.parseInt(SETTINGS.required("FDP_HEALTH_PORT"));
+    String watchedNamespaces = SETTINGS.required("FDP_WATCHED_NAMESPACES");
+    String flinkImage = SETTINGS.required("FDP_FLINK_RUNNER_IMAGE");
+    String jarUri = SETTINGS.required("FDP_RUNNER_JAR_URI");
+    String flinkVersion = SETTINGS.required("FDP_FLINK_VERSION");
+    String runnerSa = SETTINGS.required("FDP_RUNNER_SERVICE_ACCOUNT");
+    String pulsarUrl = SETTINGS.required(RunnerEnvironment.PULSAR_SERVICE_URL);
+    // Without one, runs reach Pulsar without a token.
+    String pulsarAuthSecretName = SETTINGS.optional("FDP_PULSAR_AUTH_SECRET_NAME").orElse("");
+    // Without a root, no file:// schema is read; without a directory, no schema secret is.
+    Path schemaRoot = SETTINGS.optional("FDP_ALLOWED_SCHEMA_ROOT").map(Path::of).orElse(null);
+    boolean enforceNsTenant =
+        Boolean.parseBoolean(SETTINGS.required("FDP_ENFORCE_NAMESPACE_TENANT"));
+    Fabric8WorkloadApplier.SparkSettings spark = sparkSettings();
 
     Set<String> namespaces =
         Arrays.stream(watchedNamespaces.split(","))
@@ -59,13 +59,23 @@ public final class DataPipelineOperatorMain {
     AtomicBoolean ready = new AtomicBoolean(false);
     HttpServer health = startHealthServer(healthPort, ready);
 
-    SecretResolver secrets = FileBackedSecretResolver.of(secretsDir);
+    SecretResolver secrets = SETTINGS.secrets();
     SchemaResolver schemas = SchemaResolver.standard(schemaRoot, secrets);
 
     KubernetesClient client = new KubernetesClientBuilder().build();
     Fabric8WorkloadApplier applier =
         new Fabric8WorkloadApplier(
-            client, flinkImage, jarUri, flinkVersion, runnerSa, pulsarUrl, pulsarAuthSecretName);
+            client,
+            flinkImage,
+            jarUri,
+            flinkVersion,
+            runnerSa,
+            pulsarUrl,
+            pulsarAuthSecretName,
+            spark,
+            RunLocations.fromEnvironment(),
+            RunSecrets.fromEnvironment(),
+            Fabric8WorkloadApplier.FlinkDeploymentSettings.from(SETTINGS).orElse(null));
     DataPipelineReconciler reconciler =
         new DataPipelineReconciler(new FdpPlanner(schemas), applier, enforceNsTenant);
 
@@ -85,9 +95,10 @@ public final class DataPipelineOperatorMain {
                 "fdp-operator-shutdown"));
 
     LOG.info(
-        "Starting DataPipeline operator watching namespaces={} enforceNsTenant={}",
+        "Starting DataPipeline operator watching namespaces={} enforceNsTenant={} spark={}",
         namespaces,
-        enforceNsTenant);
+        enforceNsTenant,
+        spark == null ? "not enabled: runs resolved to Spark are refused" : spark);
     operator.start();
     ready.set(true);
   }
@@ -124,8 +135,28 @@ public final class DataPipelineOperatorMain {
     }
   }
 
-  private static String env(String key, String defaultValue) {
-    String val = System.getenv(key);
-    return (val == null || val.isBlank()) ? defaultValue : val;
+  /**
+   * How runs resolved to Spark run on Kubernetes, from {@code FDP_SPARK_ENABLED}, {@code
+   * FDP_SPARK_MASTER}, {@code FDP_SPARK_EXECUTOR_CORES} and {@code FDP_SPARK_EXECUTOR_MEMORY}
+   * (chart values {@code runners.spark.*}); {@code null} when Spark is not enabled.
+   */
+  static Fabric8WorkloadApplier.SparkSettings sparkSettings() {
+    // Spark is off unless the chart turns it on (runners.spark.enabled).
+    if (!Boolean.parseBoolean(SETTINGS.optional("FDP_SPARK_ENABLED").orElse("false"))) {
+      return null;
+    }
+    String master = SETTINGS.required(RunnerEnvironment.SPARK_MASTER);
+    String cores = SETTINGS.required("FDP_SPARK_EXECUTOR_CORES");
+    try {
+      return new Fabric8WorkloadApplier.SparkSettings(
+          master, Integer.parseInt(cores), SETTINGS.required("FDP_SPARK_EXECUTOR_MEMORY"));
+    } catch (NumberFormatException ex) {
+      throw new IllegalStateException(
+          "FDP_SPARK_EXECUTOR_CORES must be a whole number; it is '" + cores + "'", ex);
+    }
   }
+
+  private static final com.forwardmeasure.dataprocessing.api.RunnerEnvironment SETTINGS =
+      com.forwardmeasure.dataprocessing.api.RunnerEnvironment.system(
+          "FDP's chart sets it on the operator");
 }

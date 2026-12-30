@@ -1,0 +1,70 @@
+# OFAC SDN list, XML format (SDN.XML). Measured on OFAC's published file, 30 Dec 2026: one
+# <sdnEntry> per listed entry, in the namespace below; every list of items is wrapped (programList,
+# idList, akaList, ...). Items whose children vary (identifiers, aliases, addresses, dates and
+# places of birth, nationalities, citizenships) are read as JSON text, one object of child
+# elements per item, so every child is kept and the pack's functions pick what they need (Beam SQL
+# passes lists of strings to functions; it cannot pass lists of maps). Served from
+# location://platform/layouts/ofac-sdn-xml-v1.yaml.
+apiVersion: fdp.forwardmeasure.com/v1
+kind: SourceLayout
+metadata:
+  name: ofac-sdn-xml
+  version: 1
+encoding:
+  charset: UTF-8
+  compression: none
+  bom: strip
+framing:
+  kind: xml
+  xml:
+    record_element: sdnEntry
+    namespace: https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/XML
+identity:
+  fields: [uid]
+unknown_fields: refuse
+record:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [uid, lastName, sdnType]
+  properties:
+    uid: {type: integer, minimum: 1}
+    firstName: {type: [string, "null"]}
+    lastName: {type: string, minLength: 1}
+    title: {type: [string, "null"]}
+    sdnType: {type: string, enum: [Individual, Entity, Vessel, Aircraft]}
+    remarks: {type: [string, "null"]}
+    programList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, xml: {name: program}}
+    idList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    akaList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    addressList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    nationalityList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    citizenshipList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    dateOfBirthList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    placeOfBirthList:
+      type: [array, "null"]
+      xml: {wrapped: true}
+      items: {type: string, contentMediaType: application/json}
+    vesselInfo:
+      type: [object, "null"]
+      additionalProperties: {type: string}

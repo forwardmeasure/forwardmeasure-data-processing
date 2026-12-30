@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -156,7 +157,8 @@ class SchemaResolverAndMixMatchIT {
               DeliverySemantics.EXACTLY_ONCE,
               new ErrorPolicy("dlq", 0.0, true),
               1,
-              yaml);
+              yaml,
+              Backend.AUTO);
       FdpPlanner planner = new FdpPlanner(resolver);
       FdpExecutionPlan planV1 = planner.plan(spec);
       schemaVersion.set("2");
@@ -317,11 +319,12 @@ class SchemaResolverAndMixMatchIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, true),
             1,
-            yaml);
+            yaml,
+            Backend.AUTO);
     FdpExecutionPlan plan = new FdpPlanner(schemaResolver).plan(spec);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all(schemaResolver));
     bindings.putAll(FdpFileBindings.all(root));
-    bindings.putAll(FdpCamelBindings.all(SecretResolver.fromMap(Map.of())));
+    bindings.putAll(FdpCamelBindings.all(SecretResolver.fromMap(Map.of()), root));
     PipelineResult res = FdpFlinkRuntime.run(plan, bindings, "[local]", 5_000L);
     assertEquals(PipelineResult.State.DONE, res.waitUntilFinish());
   }

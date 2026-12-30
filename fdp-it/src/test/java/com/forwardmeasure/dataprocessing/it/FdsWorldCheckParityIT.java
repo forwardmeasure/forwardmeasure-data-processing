@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -240,7 +241,8 @@ class FdsWorldCheckParityIT {
             DeliverySemantics.EXACTLY_ONCE,
             new ErrorPolicy("dlq", 0.5, true),
             1,
-            yaml);
+            yaml,
+            Backend.AUTO);
 
     FdpExecutionPlan plan = new FdpPlanner(schemaResolver).plan(spec);
     assertTrue(plan.resolvedSchemas().containsKey(inputSchemaUrl));
@@ -250,7 +252,7 @@ class FdsWorldCheckParityIT {
     FdpOpenSearchBindings.provisionAll(plan.beamPlan().nodes(), secrets, schemaResolver, null);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all(schemaResolver));
     bindings.putAll(FdpFileBindings.all(tempDir));
-    bindings.putAll(FdpCamelBindings.all(secrets));
+    bindings.putAll(FdpCamelBindings.all(secrets, tempDir));
     bindings.putAll(FdpOpenSearchBindings.all(secrets, schemaResolver));
 
     // Execute twice to verify idempotent _id replay against the real dynamic:strict index

@@ -1,6 +1,7 @@
 package com.forwardmeasure.dataprocessing.connectors.pulsar;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.forwardmeasure.dataprocessing.api.RunnerEnvironment;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -277,10 +278,10 @@ public final class FdpPulsarBindings {
   public static PulsarClient buildPulsarClient(String serviceUrl) throws PulsarClientException {
     return buildPulsarClient(
         serviceUrl,
-        System.getenv("FDP_PULSAR_AUTH_TOKEN_FILE"),
-        System.getenv("FDP_PULSAR_AUTH_TOKEN"),
-        System.getenv("FDP_PULSAR_TLS_TRUST_CERTS_FILE_PATH"),
-        System.getenv("FDP_PULSAR_SERVICE_URL"));
+        System.getenv(RunnerEnvironment.PULSAR_AUTH_TOKEN_FILE),
+        System.getenv(RunnerEnvironment.PULSAR_AUTH_TOKEN),
+        System.getenv(RunnerEnvironment.PULSAR_TLS_TRUST_CERTS_FILE_PATH),
+        System.getenv(RunnerEnvironment.PULSAR_SERVICE_URL));
   }
 
   static PulsarClient buildPulsarClient(
@@ -324,10 +325,10 @@ public final class FdpPulsarBindings {
   public static PulsarAdmin buildPulsarAdmin(String adminUrl) throws PulsarClientException {
     return buildPulsarAdmin(
         adminUrl,
-        System.getenv("FDP_PULSAR_AUTH_TOKEN_FILE"),
-        System.getenv("FDP_PULSAR_AUTH_TOKEN"),
-        System.getenv("FDP_PULSAR_TLS_TRUST_CERTS_FILE_PATH"),
-        System.getenv("FDP_PULSAR_SERVICE_URL"));
+        System.getenv(RunnerEnvironment.PULSAR_AUTH_TOKEN_FILE),
+        System.getenv(RunnerEnvironment.PULSAR_AUTH_TOKEN),
+        System.getenv(RunnerEnvironment.PULSAR_TLS_TRUST_CERTS_FILE_PATH),
+        System.getenv(RunnerEnvironment.PULSAR_SERVICE_URL));
   }
 
   static PulsarAdmin buildPulsarAdmin(

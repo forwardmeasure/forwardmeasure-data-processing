@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>com.forwardmeasure.dataprocessing</groupId>
+    <artifactId>fdp-parent</artifactId>
+    <version>${revision}</version>
+  </parent>
+
+  <artifactId>fdp-transforms</artifactId>
+  <name>forwardmeasure-data-processing :: Transforms</name>
+  <description>Declarative transformation steps: ConformToLayout (maps and arrays of maps to a target
+    layout's typed records) EntityMapping (FollowTheMoney-style entity mappings compiled to Beam
+    SQL) and ScreeningDocuments (FollowTheMoney entities to Entity Intelligence's screening documents), with the function-pack loader and FDP's core pack, fdp.core@1, which every entity mapping
+    uses.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-planner</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-compiler</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-sql</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.beam</groupId>
+      <artifactId>beam-sdks-java-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.core</groupId>
+      <artifactId>forwardmeasure-core-followthemoney</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.ibm.icu</groupId>
+      <artifactId>icu4j</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.platform</groupId>
+      <artifactId>forwardmeasure-platform-entity-profiles</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-parser</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.hamcrest</groupId>
+      <artifactId>hamcrest</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.beam</groupId>
+      <artifactId>beam-runners-direct-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- The platform's screening document schema and World-Check mapping, which FDP's copies
+         (layouts/screening-document-v2.json, the World-Check pack's tables) must equal. -->
+    <dependency>
+      <groupId>com.forwardmeasure.platform</groupId>
+      <artifactId>forwardmeasure-platform-data-contracts</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>unpack-platform-openapi-templates</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>unpack</goal>
+            </goals>
+            <configuration>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>com.forwardmeasure.core</groupId>
+                  <artifactId>forwardmeasure-core-api-contracts</artifactId>
+                  <includes>META-INF/openapi-generator/**</includes>
+                </artifactItem>
+              </artifactItems>
+              <outputDirectory>${project.build.directory}/openapi-generator-templates</outputDirectory>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <!-- The function packs' tables and items: a pack reads and writes them only as these
+                 records. -->
+            <id>generate-fdp-pack-records</id>
+            <phase>generate-sources</phase>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${project.basedir}/src/main/resources/openapi/fdp-packs.yaml</inputSpec>
+              <output>${project.build.directory}/generated-sources/fdp-packs</output>
+              <generatorName>jaxrs-spec</generatorName>
+              <templateDirectory>${project.build.directory}/openapi-generator-templates/META-INF/openapi-generator/jaxrs-spec</templateDirectory>
+              <modelPackage>com.forwardmeasure.dataprocessing.transforms.packs.model</modelPackage>
+              <apiPackage>com.forwardmeasure.dataprocessing.transforms.packs.model.jaxrs</apiPackage>
+              <additionalProperties>
+                <additionalProperty>modelsAsRecords=true</additionalProperty>
+              </additionalProperties>
+              <generateApis>false</generateApis>
+              <generateModels>true</generateModels>
+              <generateSupportingFiles>false</generateSupportingFiles>
+              <generateApiTests>false</generateApiTests>
+              <generateModelTests>false</generateModelTests>
+              <generateApiDocumentation>false</generateApiDocumentation>
+              <generateModelDocumentation>false</generateModelDocumentation>
+              <configOptions>
+                <hideGenerationTimestamp>true</hideGenerationTimestamp>
+                <dateLibrary>java8</dateLibrary>
+                <useJakartaEe>true</useJakartaEe>
+                <useSwaggerAnnotations>false</useSwaggerAnnotations>
+                <disallowAdditionalPropertiesIfNotPresent>true</disallowAdditionalPropertiesIfNotPresent>
+                <openApiNullable>false</openApiNullable>
+                <sourceFolder>src/main/java</sourceFolder>
+                <useBeanValidation>false</useBeanValidation>
+              </configOptions>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

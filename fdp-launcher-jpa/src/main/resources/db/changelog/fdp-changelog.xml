@@ -55,4 +55,39 @@
             CREATE INDEX idx_pipeline_run_dispatch_state ON pipeline_run (dispatch_state, created_at);
         ]]></sql>
     </changeSet>
+
+    <!-- 2026-12-30: every run records the runner it asked for and the runner resolved at admission
+         (Flink or Spark, design 6 and rule 7), and the outcome its runner reported once it ended
+         (design 7, F12). Existing rows are converted, not reset: every run admitted before this
+         change asked for no runner (AUTO) and was dispatched to the only runner there was, Beam on
+         Flink 2.2. -->
+    <changeSet id="fdp-002-pipeline-run-backend-and-outcome" author="forwardmeasure" dbms="postgresql">
+        <comment>Pipeline run: requested and resolved backend, and the runner's reported outcome.</comment>
+        <sql splitStatements="true"><![CDATA[
+            ALTER TABLE pipeline_run ADD COLUMN requested_backend VARCHAR(16);
+            ALTER TABLE pipeline_run ADD COLUMN backend VARCHAR(32);
+            ALTER TABLE pipeline_run ADD COLUMN outcome_json TEXT;
+
+            UPDATE pipeline_run SET requested_backend = 'AUTO' WHERE requested_backend IS NULL;
+            UPDATE pipeline_run SET backend = 'beam-flink-2.2' WHERE backend IS NULL;
+
+            ALTER TABLE pipeline_run ALTER COLUMN requested_backend SET NOT NULL;
+            ALTER TABLE pipeline_run ALTER COLUMN backend SET NOT NULL;
+
+            ALTER TABLE pipeline_run ADD CONSTRAINT chk_pipeline_run_requested_backend
+              CHECK (requested_backend IN ('AUTO', 'FLINK', 'SPARK'));
+            ALTER TABLE pipeline_run ADD CONSTRAINT chk_pipeline_run_backend
+              CHECK (backend IN ('beam-flink-2.2', 'flink-2.2-cep', 'beam-spark-4.2'));
+            ALTER TABLE pipeline_run ADD CONSTRAINT chk_pipeline_run_outcome_terminal
+              CHECK (outcome_json IS NULL OR state IN ('SUCCEEDED', 'FAILED', 'CANCELLED'));
+        ]]></sql>
+        <rollback><![CDATA[
+            ALTER TABLE pipeline_run DROP CONSTRAINT chk_pipeline_run_outcome_terminal;
+            ALTER TABLE pipeline_run DROP CONSTRAINT chk_pipeline_run_backend;
+            ALTER TABLE pipeline_run DROP CONSTRAINT chk_pipeline_run_requested_backend;
+            ALTER TABLE pipeline_run DROP COLUMN outcome_json;
+            ALTER TABLE pipeline_run DROP COLUMN backend;
+            ALTER TABLE pipeline_run DROP COLUMN requested_backend;
+        ]]></rollback>
+    </changeSet>
 </databaseChangeLog>

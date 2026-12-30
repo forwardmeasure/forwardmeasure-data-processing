@@ -93,6 +93,8 @@
                 <importMapping>ErrorPolicy=com.forwardmeasure.dataprocessing.api.ErrorPolicy</importMapping>
                 <importMapping>ErrorRecord=com.forwardmeasure.dataprocessing.api.ErrorRecord</importMapping>
                 <importMapping>ValidationResult=com.forwardmeasure.dataprocessing.api.ValidationResult</importMapping>
+                <importMapping>Backend=com.forwardmeasure.dataprocessing.api.Backend</importMapping>
+                <importMapping>RunOutcome=com.forwardmeasure.dataprocessing.api.RunOutcome</importMapping>
               </importMappings>
               <generateModels>false</generateModels>
               <generateApiTests>false</generateApiTests>

@@ -1,8 +1,15 @@
 package com.forwardmeasure.dataprocessing.connectors.files.layout;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import com.forwardmeasure.core.api.ContractJson;
+import com.forwardmeasure.core.api.LinearYamlFactory;
+import com.forwardmeasure.dataprocessing.api.LayoutModels;
+import com.forwardmeasure.dataprocessing.api.layouts.DelimitedFraming;
+import com.forwardmeasure.dataprocessing.api.layouts.HeaderColumns;
+import com.forwardmeasure.dataprocessing.api.layouts.KeepUnknownFieldsIn;
+import com.forwardmeasure.dataprocessing.api.layouts.SourceLayoutDocument;
+import com.forwardmeasure.dataprocessing.api.layouts.SourceLayoutEncoding;
+import com.forwardmeasure.dataprocessing.api.layouts.SourceLayoutFraming;
 import java.io.IOException;
 import java.io.Serializable;
 import java.nio.charset.Charset;
@@ -16,20 +23,46 @@ import java.util.Set;
  * JSON Schema 2020-12 object). Parsed from YAML or JSON with {@link #parse(String)}; every setting
  * is checked when parsed, so a layout that is read is a layout that can be applied.
  *
- * <p>Only the {@code delimited} framing is implemented. Any other framing is refused when the
- * layout is parsed, by name, never read as something else.
+ * <p>Two framings are implemented: {@code delimited} (records end with a terminator; fields are
+ * split by a delimiter; flat records) and {@code xml} (each record is one element; nested records,
+ * placed by OpenAPI's {@code xml} keyword). Any other framing is refused when the layout is parsed,
+ * by name, never read as something else.
  */
 public record SourceLayout(
     String name,
     int version,
     Encoding encoding,
     Delimited delimited,
+    XmlFraming xml,
     List<String> identity,
     UnknownFields unknownFields,
     RecordSchema record)
     implements Serializable {
 
-  private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+  /** The document kind a source layout names. */
+  public static final String KIND = "SourceLayout";
+
+  /** The framings implemented, by the name a layout gives them. */
+  public static final String DELIMITED = ContractJson.name(SourceLayoutFraming::delimited);
+
+  public static final String XML = ContractJson.name(SourceLayoutFraming::xml);
+
+  /** The record terminators, as a layout writes them. */
+  private static final String LF = "\n";
+
+  private static final String CRLF = "\r\n";
+  private static final String ANY_TERMINATOR = "any";
+
+  /** A quote setting that means no quote character. */
+  private static final String NO_QUOTE = "none";
+
+  private static final String DROP = "drop";
+  private static final String REFUSE = "refuse";
+
+  private static final String KEEP_IN = ContractJson.name(KeepUnknownFieldsIn::keepIn);
+  private static final String UNKNOWN_FIELDS =
+      ContractJson.name(SourceLayoutDocument::unknownFields);
+  private static final String HEADER = ContractJson.name(DelimitedFraming::header);
 
   /**
    * Charsets in which a line feed, a carriage return and an ASCII quote or delimiter byte can only
@@ -86,8 +119,14 @@ public record SourceLayout(
 
   /** What to do with two columns of the same name. */
   public enum DuplicateHeaders {
+    /** The file is refused. */
     REFUSE,
-    FIRST_WINS,
+    /**
+     * The columns are one field written more than once: a record whose later columns do not hold
+     * the first column's value is refused ({@code duplicate_column_differs}), so no value is lost.
+     */
+    SAME_VALUE,
+    /** The second column of a name is {@code name_2}, the third {@code name_3}, and so on. */
     SUFFIX_INDEX
   }
 
@@ -101,7 +140,9 @@ public record SourceLayout(
       Character quote,
       boolean multiLineRecords,
       List<String> nullLiterals,
-      Trim trim)
+      Trim trim,
+      boolean trailingDelimiter,
+      Byte endOfFileMarker)
       implements Serializable {}
 
   /** Where column names come from. */
@@ -124,14 +165,22 @@ public record SourceLayout(
 
   /** Whether the file can be split into byte ranges read in parallel. */
   public boolean splittable() {
-    return encoding.compression() == Compression.NONE && !delimited.multiLineRecords();
+    return delimited != null
+        && encoding.compression() == Compression.NONE
+        && !delimited.multiLineRecords();
   }
+
+  /**
+   * The xml framing: every element named {@code recordElement} (in {@code namespace} when given) is
+   * one record. An XML file is read by one reader, then redistributed.
+   */
+  public record XmlFraming(String recordElement, String namespace) implements Serializable {}
 
   /** Parses and checks a layout written in YAML or JSON. */
   public static SourceLayout parse(String text) {
     JsonNode root;
     try {
-      root = YAML.readTree(text);
+      root = LinearYamlFactory.mapper().readTree(text);
     } catch (IOException ex) {
       throw new IllegalArgumentException(
           "Source layout is not valid YAML or JSON: " + ex.getMessage(), ex);
@@ -139,15 +188,19 @@ public record SourceLayout(
     if (root == null || !root.isObject()) {
       throw new IllegalArgumentException("Source layout must be a mapping");
     }
-    expect(root, "kind", "SourceLayout");
-    JsonNode metadata = required(root, "metadata");
-    String name = text(required(metadata, "name"), "metadata.name");
-    int version = required(metadata, "version").asInt(-1);
+    SourceLayoutDocument layout =
+        LayoutModels.read(root, SourceLayoutDocument.class, "source layout");
+    if (!KIND.equals(layout.kind())) {
+      throw new IllegalArgumentException(
+          "kind must be '" + KIND + "', not '" + layout.kind() + "'");
+    }
+    String name = layout.metadata().name();
+    int version = layout.metadata().version();
     if (version < 1)
       throw new IllegalArgumentException("metadata.version must be a positive integer");
 
-    JsonNode enc = required(root, "encoding");
-    String charsetName = text(required(enc, "charset"), "encoding.charset");
+    SourceLayoutEncoding enc = layout.encoding();
+    String charsetName = enc.charset();
     Charset charset;
     try {
       charset = Charset.forName(charsetName);
@@ -165,23 +218,41 @@ public record SourceLayout(
     Encoding encoding =
         new Encoding(
             charset.name(),
-            enumOf(
-                Compression.class, enc.path("compression").asText("none"), "encoding.compression"),
-            enumOf(Bom.class, enc.path("bom").asText("refuse"), "encoding.bom"));
+            enumOf(Compression.class, enc.compression(), Compression.NONE, "encoding.compression"),
+            enumOf(Bom.class, enc.bom(), Bom.REFUSE, "encoding.bom"));
 
-    JsonNode framing = required(root, "framing");
-    String kind = text(required(framing, "kind"), "framing.kind");
-    if (!kind.equals("delimited")) {
+    SourceLayoutFraming framing = layout.framing();
+    String kind = framing.kind();
+    Delimited delimited = null;
+    XmlFraming xml = null;
+    if (kind.equals(DELIMITED)) {
+      if (framing.xml() != null)
+        throw new IllegalArgumentException("framing.xml is for framing.kind 'xml'");
+      if (framing.delimited() == null)
+        throw new IllegalArgumentException("'" + DELIMITED + "' is required");
+      delimited = delimited(framing.delimited());
+    } else if (kind.equals(XML)) {
+      if (framing.delimited() != null)
+        throw new IllegalArgumentException("framing.delimited is for framing.kind 'delimited'");
+      if (framing.xml() == null) throw new IllegalArgumentException("'" + XML + "' is required");
+      xml = xmlFraming(framing.xml());
+    } else {
       throw new IllegalArgumentException(
-          "framing.kind '" + kind + "' is not implemented; only 'delimited' is");
+          "framing.kind '" + kind + "' is not implemented; 'delimited' and 'xml' are");
     }
-    Delimited delimited = delimited(required(framing, "delimited"));
 
-    List<String> identity = new ArrayList<>();
-    root.path("identity").path("fields").forEach(f -> identity.add(f.asText()));
+    List<String> identity =
+        layout.identity() == null
+            ? List.of()
+            : List.copyOf(LayoutModels.listed(layout.identity().fields()));
 
-    UnknownFields unknown = unknownFields(root.get("unknown_fields"));
-    RecordSchema record = RecordSchema.of(required(root, "record"));
+    UnknownFields unknown = unknownFields(layout.unknownFields());
+    RecordSchema record = RecordSchema.of(layout.record());
+    if (delimited != null && !record.flat()) {
+      throw new IllegalArgumentException(
+          "a delimited record is flat: every field is a string, integer, number or boolean,"
+              + " without xml placement");
+    }
     for (String field : identity) {
       if (!record.has(field)) {
         throw new IllegalArgumentException(
@@ -190,55 +261,68 @@ public record SourceLayout(
     }
     if (unknown.policy() == UnknownFields.Policy.KEEP_IN && record.has(unknown.keepIn())) {
       throw new IllegalArgumentException(
-          "unknown_fields.keep_in '" + unknown.keepIn() + "' is also a record property");
+          UNKNOWN_FIELDS + "." + KEEP_IN + " '" + unknown.keepIn() + "' is also a record property");
     }
-    return new SourceLayout(
-        name, version, encoding, delimited, List.copyOf(identity), unknown, record);
+    return new SourceLayout(name, version, encoding, delimited, xml, identity, unknown, record);
   }
 
-  private static Delimited delimited(JsonNode d) {
-    String delimiter = text(required(d, "field_delimiter"), "framing.delimited.field_delimiter");
+  private static XmlFraming xmlFraming(com.forwardmeasure.dataprocessing.api.layouts.XmlFraming x) {
+    String element = x.recordElement();
+    if (element.isBlank() || element.contains(":")) {
+      throw new IllegalArgumentException(
+          "framing.xml.record_element must be an element's local name, without a prefix");
+    }
+    return new XmlFraming(element, x.namespace());
+  }
+
+  private static Delimited delimited(DelimitedFraming d) {
+    String delimiter = d.fieldDelimiter();
     if (delimiter.isEmpty())
       throw new IllegalArgumentException("field_delimiter must not be empty");
     for (char c : delimiter.toCharArray()) {
       if (c > 0x7F) throw new IllegalArgumentException("field_delimiter must be ASCII");
     }
+    String terminatorText = d.recordTerminator() == null ? LF : d.recordTerminator();
     Terminator terminator =
-        switch (d.path("record_terminator").asText("\n")) {
-          case "\n" -> Terminator.LF;
-          case "\r\n" -> Terminator.CRLF;
-          case "any" -> Terminator.ANY;
+        switch (terminatorText) {
+          case LF -> Terminator.LF;
+          case CRLF -> Terminator.CRLF;
+          case ANY_TERMINATOR -> Terminator.ANY;
           default ->
               throw new IllegalArgumentException(
                   "record_terminator must be \"\\n\", \"\\r\\n\" or \"any\"");
         };
-    JsonNode header = d.path("header");
+    JsonNode header = d.header();
     HeaderKind headerKind;
     List<String> columns = new ArrayList<>();
-    if (header.isObject()) {
+    if (header != null && header.isObject()) {
       headerKind = HeaderKind.NONE;
-      required(header, "columns").forEach(c -> columns.add(c.asText()));
+      columns.addAll(LayoutModels.read(header, HeaderColumns.class, HEADER).columns());
       if (columns.isEmpty()) throw new IllegalArgumentException("header.columns must not be empty");
     } else {
-      headerKind = enumOf(HeaderKind.class, header.asText("first_record"), "header");
+      if (header != null && !header.isTextual()) {
+        throw new IllegalArgumentException(HEADER + " must be a name or {columns: [...]}");
+      }
+      headerKind =
+          enumOf(
+              HeaderKind.class,
+              header == null ? null : header.asText(),
+              HeaderKind.FIRST_RECORD,
+              HEADER);
     }
-    String quoteText = d.path("quote").isNull() ? "none" : d.path("quote").asText("none");
+    String quoteText = d.quote() == null ? NO_QUOTE : d.quote();
     Character quote;
-    if (quoteText.equals("none")) {
+    if (quoteText.equals(NO_QUOTE)) {
       quote = null;
     } else if (quoteText.length() == 1 && quoteText.charAt(0) <= 0x7F) {
       quote = quoteText.charAt(0);
     } else {
       throw new IllegalArgumentException("quote must be 'none' or one ASCII character");
     }
-    boolean multiLine = d.path("multi_line_records").asBoolean(false);
+    boolean multiLine = Boolean.TRUE.equals(d.multiLineRecords());
     if (multiLine && quote == null) {
       throw new IllegalArgumentException("multi_line_records needs a quote character");
     }
-    List<String> nulls = new ArrayList<>();
-    JsonNode nullLiterals = d.get("null_literals");
-    if (nullLiterals == null) nulls.add("");
-    else nullLiterals.forEach(n -> nulls.add(n.asText()));
     return new Delimited(
         delimiter,
         terminator,
@@ -246,46 +330,53 @@ public record SourceLayout(
         List.copyOf(columns),
         enumOf(
             DuplicateHeaders.class,
-            d.path("duplicate_headers").asText("refuse"),
+            d.duplicateHeaders(),
+            DuplicateHeaders.REFUSE,
             "duplicate_headers"),
         quote,
         multiLine,
-        List.copyOf(nulls),
-        enumOf(Trim.class, d.path("trim").asText("none"), "trim"));
+        // Left out, an empty cell is no value; a layout that has none says [].
+        d.nullLiterals() == null ? List.of("") : List.copyOf(d.nullLiterals()),
+        enumOf(Trim.class, d.trim(), Trim.NONE, "trim"),
+        Boolean.TRUE.equals(d.trailingDelimiter()),
+        endOfFileMarker(d.endOfFileMarker()));
+  }
+
+  /**
+   * An optional end-of-file marker: one ASCII control character (such as DOS's 0x1A) that may be
+   * the last byte of the file, after the last record's terminator. It is framing, not a record.
+   */
+  private static Byte endOfFileMarker(String text) {
+    if (text == null) return null;
+    if (text.length() != 1 || text.charAt(0) >= 0x20) {
+      throw new IllegalArgumentException(
+          "end_of_file_marker must be one ASCII control character, such as \"\\u001A\"");
+    }
+    if (text.charAt(0) == '\n' || text.charAt(0) == '\r') {
+      throw new IllegalArgumentException("end_of_file_marker cannot be a line terminator");
+    }
+    return (byte) text.charAt(0);
   }
 
   private static UnknownFields unknownFields(JsonNode node) {
     if (node == null || node.isNull()) return new UnknownFields(UnknownFields.Policy.REFUSE, null);
-    if (node.isObject() && node.has("keep_in")) {
+    if (node.isObject()) {
       return new UnknownFields(
-          UnknownFields.Policy.KEEP_IN, text(node.get("keep_in"), "unknown_fields.keep_in"));
+          UnknownFields.Policy.KEEP_IN,
+          LayoutModels.read(node, KeepUnknownFieldsIn.class, UNKNOWN_FIELDS).keepIn());
     }
-    return switch (node.asText()) {
-      case "drop" -> new UnknownFields(UnknownFields.Policy.DROP, null);
-      case "refuse" -> new UnknownFields(UnknownFields.Policy.REFUSE, null);
+    return switch (node.isTextual() ? node.asText() : "") {
+      case DROP -> new UnknownFields(UnknownFields.Policy.DROP, null);
+      case REFUSE -> new UnknownFields(UnknownFields.Policy.REFUSE, null);
       default ->
           throw new IllegalArgumentException(
-              "unknown_fields must be {keep_in: <field>}, 'drop' or 'refuse'");
+              UNKNOWN_FIELDS + " must be {keep_in: <field>}, 'drop' or 'refuse'");
     };
   }
 
-  private static void expect(JsonNode node, String field, String value) {
-    String actual = node.path(field).asText("");
-    if (!actual.equals(value)) {
-      throw new IllegalArgumentException(field + " must be '" + value + "', not '" + actual + "'");
-    }
-  }
-
-  private static JsonNode required(JsonNode node, String field) {
-    JsonNode value = node.get(field);
-    if (value == null || value.isNull())
-      throw new IllegalArgumentException("'" + field + "' is required");
-    return value;
-  }
-
-  private static String text(JsonNode node, String path) {
-    if (!node.isTextual()) throw new IllegalArgumentException(path + " must be a string");
-    return node.asText();
+  /** A setting named by a lower-case constant of {@code type}; {@code absent} when not given. */
+  private static <E extends Enum<E>> E enumOf(Class<E> type, String value, E absent, String path) {
+    return value == null ? absent : enumOf(type, value, path);
   }
 
   private static <E extends Enum<E>> E enumOf(Class<E> type, String value, String path) {

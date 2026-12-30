@@ -24,6 +24,10 @@
       <artifactId>fdp-launcher</artifactId>
     </dependency>
     <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-planner</artifactId>
+    </dependency>
+    <dependency>
       <groupId>io.fabric8</groupId>
       <artifactId>kubernetes-client-api</artifactId>
       <version>${fabric8.version}</version>
@@ -44,6 +48,11 @@
       <artifactId>kubernetes-httpclient-jdk</artifactId>
       <version>${fabric8.version}</version>
       <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

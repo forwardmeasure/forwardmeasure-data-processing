@@ -1,0 +1,39 @@
+# OFAC SDN list, classic delimited format: ADD.CSV, the entries' addresses. Measured on OFAC's published files, 30 Dec
+# 2026: ASCII, CRLF, comma-separated, '"'-quoted, no header, no line breaks inside fields, null
+# written as the unquoted literal "-0- " (with its trailing space), and a DOS end-of-file byte
+# (0x1A) after the last record. Served from location://platform/layouts/ofac-add-classic-v1.yaml.
+apiVersion: fdp.forwardmeasure.com/v1
+kind: SourceLayout
+metadata:
+  name: ofac-add-classic
+  version: 1
+encoding:
+  charset: US-ASCII
+  compression: none
+  bom: refuse
+framing:
+  kind: delimited
+  delimited:
+    field_delimiter: ","
+    record_terminator: "\r\n"
+    header:
+      columns: [ent_num, Add_num, Address, City_State_Province_Postal, Country, Add_remarks]
+    quote: '"'
+    multi_line_records: false
+    null_literals: ["-0- "]
+    trim: none
+    end_of_file_marker: "\u001A"
+identity:
+  fields: [ent_num, Add_num]
+unknown_fields: refuse
+record:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  required: [ent_num, Add_num]
+  properties:
+    ent_num: {type: integer, minimum: 1}
+    Add_num: {type: integer, minimum: 1}
+    Address: {type: [string, "null"]}
+    City_State_Province_Postal: {type: [string, "null"]}
+    Country: {type: [string, "null"]}
+    Add_remarks: {type: [string, "null"]}

@@ -3,6 +3,7 @@ package com.forwardmeasure.dataprocessing.it;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.Backend;
 import com.forwardmeasure.dataprocessing.api.DeliverySemantics;
 import com.forwardmeasure.dataprocessing.api.ErrorPolicy;
 import com.forwardmeasure.dataprocessing.api.ExecutionMode;
@@ -75,7 +76,8 @@ class SparkBatchExecutionIT {
             DeliverySemantics.AT_LEAST_ONCE,
             new ErrorPolicy("dlq", 0.0, false),
             2,
-            yaml);
+            yaml,
+            Backend.AUTO);
     FdpExecutionPlan plan = new FdpPlanner().plan(spec);
     Map<String, NodeBinding> bindings = new LinkedHashMap<>(FdpCoreBindings.all());
     bindings.putAll(FdpFileBindings.all(tempDir));

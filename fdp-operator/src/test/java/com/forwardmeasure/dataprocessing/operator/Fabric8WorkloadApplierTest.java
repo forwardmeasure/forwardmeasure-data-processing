@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.forwardmeasure.dataprocessing.api.RunnerEnvironment;
+import io.fabric8.kubernetes.api.model.Container;
+import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
+import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
@@ -35,14 +39,42 @@ final class Fabric8WorkloadApplierTest {
             "gcr.io/example/fdp-flink:1",
             "v1_20",
             pulsarUrl,
-            "pulsar-client");
-
+            "pulsar-client",
+            null,
+            RunLocations.none(),
+            RunSecrets.none(),
+            SparkBatchJobManifestTest.FLINK_DEPLOYMENTS);
     GenericKubernetesResource resource =
         applier.buildFlinkDeploymentResource(
             "forwardmeasure-data-processing",
             "fdp-stream-1",
             "fdp-plan-1",
-            Map.of("runId", "run-1", "expectedDigest", "sha256:abc", "parallelism", 2));
+            new RunManifest(
+                "FlinkDeployment",
+                Map.of(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                2,
+                "beam-flink-2.2",
+                "AUTO",
+                "tenant-a",
+                "stream",
+                "dlq",
+                0.0,
+                false,
+                "run-1",
+                "sha256:abc",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "CONTINUOUS",
+                "AT_LEAST_ONCE"));
 
     Map<String, Object> spec = (Map<String, Object>) resource.getAdditionalProperties().get("spec");
     assertNotNull(spec);
@@ -50,21 +82,18 @@ final class Fabric8WorkloadApplierTest {
     assertEquals(pulsarUrl, flinkConf.get("fdp.pulsar.serviceUrl"));
 
     // spec.podTemplate applies to both JobManager and TaskManager pods in Flink Kubernetes Operator
-    Map<String, Object> podTemplate = (Map<String, Object>) spec.get("podTemplate");
-    Map<String, Object> podSpec = (Map<String, Object>) podTemplate.get("spec");
-    List<Map<String, Object>> containers = (List<Map<String, Object>>) podSpec.get("containers");
+    PodTemplateSpec podTemplate = SparkBatchJobManifestTest.podTemplate(spec);
+    List<Container> containers = podTemplate.getSpec().getContainers();
     assertEquals(1, containers.size());
-    assertEquals("flink-main-container", containers.get(0).get("name"));
+    assertEquals(Fabric8WorkloadApplier.FLINK_MAIN_CONTAINER, containers.get(0).getName());
 
-    List<Map<String, Object>> envList = (List<Map<String, Object>>) containers.get(0).get("env");
     Map<String, String> env = new LinkedHashMap<>();
-    for (Map<String, Object> entry : envList) {
-      env.put(String.valueOf(entry.get("name")), String.valueOf(entry.get("value")));
-    }
-    assertEquals(pulsarUrl, env.get("FDP_PULSAR_SERVICE_URL"));
-    assertEquals("/var/run/secrets/pulsar/token", env.get("FDP_PULSAR_AUTH_TOKEN_FILE"));
+    for (EnvVar entry : containers.get(0).getEnv()) env.put(entry.getName(), entry.getValue());
+    assertEquals(pulsarUrl, env.get(RunnerEnvironment.PULSAR_SERVICE_URL));
+    assertEquals(
+        "/var/run/secrets/pulsar/token", env.get(RunnerEnvironment.PULSAR_AUTH_TOKEN_FILE));
     assertTrue(
-        ((List<Map<String, Object>>) podSpec.get("volumes"))
-            .stream().anyMatch(v -> "pulsar-client".equals(v.get("name"))));
+        podTemplate.getSpec().getVolumes().stream()
+            .anyMatch(v -> "pulsar-client".equals(v.getName())));
   }
 }

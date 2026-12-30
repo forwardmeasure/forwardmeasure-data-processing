@@ -35,6 +35,11 @@
       </dependency>
       <dependency>
         <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-transforms</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
         <artifactId>fdp-connectors-files</artifactId>
         <version>${project.version}</version>
       </dependency>
@@ -56,6 +61,11 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>fdp-connectors-opensearch</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>fdp-connectors-sinks</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

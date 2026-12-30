@@ -28,7 +28,9 @@ import org.apache.beam.sdk.extensions.yaml.frontend.planning.RunnerCapabilities;
 /**
  * Pure-Java planner built on {@code apache-beam-yaml-java}. Validates YAML 1.2 syntax, DAG
  * topology, schemas, secret-reference hygiene (forbids inline passwords/tokens), and CEP guardrails
- * (mandatory {@code within} and bounded {@code max_states_per_key}).
+ * (mandatory {@code within} and bounded {@code max_states_per_key}), and chooses the runner ({@link
+ * BackendRule}): Flink or Spark, from the spec's {@code backend}, its execution mode, its complex
+ * event processing and the input sizes its {@code ReadWithLayout} steps declare.
  */
 public final class FdpPlanner {
 
@@ -51,9 +53,17 @@ public final class FdpPlanner {
   private static final Set<String> SCHEMA_URL_KEYS =
       Set.of("input_schema_url", "output_schema_url", "schema_url");
 
+  /**
+   * Total declared {@code ReadWithLayout} input at which {@code AUTO} chooses Spark for a bounded
+   * run: 1 GiB. Deployments set {@code fdp.planner.spark-threshold-bytes}.
+   */
+  public static final long DEFAULT_SPARK_THRESHOLD_BYTES = 1L << 30;
+
   private final YamlParser parser;
   private final BindingCatalogue catalogue;
   private final SchemaResolver schemaResolver;
+  private final StepCatalogue steps;
+  private final long sparkThresholdBytes;
 
   public FdpPlanner() {
     this(standardCatalogue(), null);
@@ -68,9 +78,46 @@ public final class FdpPlanner {
   }
 
   public FdpPlanner(BindingCatalogue catalogue, SchemaResolver schemaResolver) {
+    this(catalogue, schemaResolver, StepCatalogue.byName());
+  }
+
+  /** A planner that knows the declarative steps {@code steps} gives each pipeline's tenant. */
+  public FdpPlanner(
+      BindingCatalogue catalogue, SchemaResolver schemaResolver, StepCatalogue steps) {
+    this(catalogue, schemaResolver, steps, DEFAULT_SPARK_THRESHOLD_BYTES);
+  }
+
+  /** A launcher's planner: the standard steps by name, and the deployment's Spark threshold. */
+  public FdpPlanner(SchemaResolver schemaResolver, long sparkThresholdBytes) {
+    this(standardCatalogue(), schemaResolver, StepCatalogue.byName(), sparkThresholdBytes);
+  }
+
+  /**
+   * A planner that knows the declarative steps {@code steps} gives each pipeline's tenant and
+   * chooses Spark for a bounded {@code AUTO} run once its declared input reaches {@code
+   * sparkThresholdBytes}.
+   */
+  public FdpPlanner(
+      BindingCatalogue catalogue,
+      SchemaResolver schemaResolver,
+      StepCatalogue steps,
+      long sparkThresholdBytes) {
+    if (sparkThresholdBytes < 1) {
+      throw new IllegalArgumentException(
+          "The Spark threshold (fdp.planner.spark-threshold-bytes) must be a positive number of"
+              + " bytes; it is "
+              + sparkThresholdBytes);
+    }
     this.parser = new YamlParser();
     this.catalogue = catalogue;
     this.schemaResolver = schemaResolver;
+    this.steps = java.util.Objects.requireNonNull(steps, "steps");
+    this.sparkThresholdBytes = sparkThresholdBytes;
+  }
+
+  /** The declared input at which a bounded {@code AUTO} run goes to Spark. */
+  public long sparkThresholdBytes() {
+    return sparkThresholdBytes;
   }
 
   public static BindingCatalogue standardCatalogue() {
@@ -130,7 +177,8 @@ public final class FdpPlanner {
     try {
       parsed = parser.parse(Source.text(spec.pipelineYaml(), spec.name() + ".yaml")).orThrow();
       Document doc = parsed.document();
-      Outcome<ExecutionPlan> planOutcome = new PipelinePlanner(catalogue).plan(doc);
+      Outcome<ExecutionPlan> planOutcome =
+          new PipelinePlanner(steps.register(catalogue, spec.tenantId())).plan(doc);
       plan = planOutcome.orThrow();
     } catch (Outcome.BeamYamlException ex) {
       throw new IllegalArgumentException("Invalid pipeline YAML: " + ex.getMessage(), ex);
@@ -156,8 +204,25 @@ public final class FdpPlanner {
       digest = ResolvedSchema.sha256Hex(digest + "|" + sorted);
     }
 
+    BackendRule.Choice backend =
+        BackendRule.resolve(
+            spec.backend(),
+            spec.executionMode(),
+            !cepNodes.isEmpty(),
+            plan,
+            spec.name(),
+            sparkThresholdBytes);
+
     return new FdpExecutionPlan(
-        spec, digest, spec.executionMode(), plan, !cepNodes.isEmpty(), cepNodes, resolvedSchemas);
+        spec,
+        digest,
+        spec.executionMode(),
+        plan,
+        !cepNodes.isEmpty(),
+        cepNodes,
+        resolvedSchemas,
+        backend.backend(),
+        backend.reason());
   }
 
   /**

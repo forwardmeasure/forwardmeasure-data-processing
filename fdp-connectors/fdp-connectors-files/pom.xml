@@ -11,11 +11,23 @@
   </parent>
   <artifactId>fdp-connectors-files</artifactId>
   <name>forwardmeasure-data-processing :: Connectors :: Files</name>
-  <description>File and delimited CSV connector bindings (duplicate header first-wins, path allowlist) reusing beam-yaml-bindings-files.</description>
+  <description>File connectors: ReadWithLayout (a pinned file read by a declarative source layout, every refused record kept with its reason) and the earlier delimited-file bindings.</description>
   <dependencies>
     <dependency>
       <groupId>com.forwardmeasure.beam</groupId>
       <artifactId>beam-yaml-bindings-files</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>fdp-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-planner</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.forwardmeasure.beam</groupId>
+      <artifactId>beam-yaml-compiler</artifactId>
     </dependency>
     <dependency>
       <groupId>org.apache.beam</groupId>

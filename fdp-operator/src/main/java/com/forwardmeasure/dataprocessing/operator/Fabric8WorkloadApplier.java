@@ -1,27 +1,44 @@
 package com.forwardmeasure.dataprocessing.operator;
 
+import com.forwardmeasure.dataprocessing.api.RunnerEnvironment;
 import com.forwardmeasure.dataprocessing.planner.FdpPlanner;
+import com.forwardmeasure.dataprocessing.planner.RunnerBackend;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
+import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.EmptyDirVolumeSource;
+import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResourceBuilder;
 import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.OwnerReferenceBuilder;
+import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.PodSecurityContext;
 import io.fabric8.kubernetes.api.model.PodSecurityContextBuilder;
+import io.fabric8.kubernetes.api.model.PodTemplateSpec;
+import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
+import io.fabric8.kubernetes.api.model.SecurityContext;
 import io.fabric8.kubernetes.api.model.SecurityContextBuilder;
+import io.fabric8.kubernetes.api.model.Service;
+import io.fabric8.kubernetes.api.model.ServiceBuilder;
+import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
+import io.fabric8.kubernetes.api.model.VolumeMount;
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.fabric8.kubernetes.api.model.batch.v1.JobBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.base.ResourceDefinitionContext;
+import io.fabric8.kubernetes.client.utils.KubernetesSerialization;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /**
  * Production {@link DataPipelineReconciler.WorkloadApplier} backed by Fabric8 server-side apply:
@@ -31,6 +48,13 @@ import java.util.Objects;
  *       {@code resolved-schemas.json} mounted into the runner.
  *   <li>Dispatches {@code BOUNDED} pipelines as hardened {@code batch/v1 Job} resources with a
  *       writable {@code emptyDir} mounted at {@code /tmp} (for Netty/Beam/Flink native libs).
+ *   <li>A bounded run resolved to Spark ({@code beam-spark-4.2}) runs its Job pod as the Spark
+ *       driver in client mode on Kubernetes: a per-run headless {@code Service} owned by the Job
+ *       gives the driver a stable address, the downward API gives the driver its pod name (so the
+ *       executor pods are owned by the driver pod and go with it) and address, and the executor
+ *       pods start from a pod template carrying the Job pod's own volumes, mounts and environment.
+ *   <li>The runner container keeps its termination message in a file ({@code
+ *       terminationMessagePolicy: File}): the runner writes its run outcome there.
  *   <li>Dispatches {@code CONTINUOUS} pipelines as Flink Kubernetes Operator {@code
  *       flink.apache.org/v1beta1 FlinkDeployment} resources with {@code jarURI}, {@code
  *       entryClass}, configurable JM/TM resources, {@code upgradeMode}, and optional checkpoint
@@ -49,6 +73,116 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
           .withNamespaced(true)
           .build();
 
+  /** The runner container's termination message file, where the runner writes its outcome. */
+  public static final String TERMINATION_MESSAGE_PATH = "/dev/termination-log";
+
+  /** The port the Spark driver listens on for executors, exposed by its headless Service. */
+  public static final int SPARK_DRIVER_PORT = 7078;
+
+  /** The Spark driver's block manager port, exposed by its headless Service. */
+  public static final int SPARK_BLOCK_MANAGER_PORT = 7079;
+
+  /** The executor container's name in the executor pod template. */
+  public static final String SPARK_EXECUTOR_CONTAINER = "fdp-spark-executor";
+
+  /** The plan ConfigMap key holding the driver's Spark configuration (Java properties). */
+  public static final String SPARK_PROPERTIES_KEY = "spark.properties";
+
+  /** The plan ConfigMap key holding the executor pod template. */
+  public static final String SPARK_EXECUTOR_TEMPLATE_KEY = "spark-executor-pod-template.yaml";
+
+  /** The pod label the Spark driver's headless Service selects the driver (Job) pod by. */
+  public static final String SPARK_DRIVER_LABEL = "fdp.forwardmeasure.com/spark-driver";
+
+  private static final String PLAN_DIR = "/etc/fdp/plan";
+
+  /** The container of a FlinkDeployment's pods that the Flink operator runs Flink in. */
+  static final String FLINK_MAIN_CONTAINER = "flink-main-container";
+
+  /** The FlinkDeployment spec member that holds its pods' template. */
+  static final String POD_TEMPLATE = "podTemplate";
+
+  /**
+   * The sizing and behaviour of a continuous run's FlinkDeployment that its DataPipeline does not
+   * give: the job and task managers' memory and CPU, the upgrade mode, and how often a checkpoint
+   * is taken (chart values {@code runners.flink.deployment.*}). Without them, a continuous run is
+   * refused rather than sized by a guess.
+   */
+  public record FlinkDeploymentSettings(
+      String jobManagerMemory,
+      String jobManagerCpu,
+      String taskManagerMemory,
+      String taskManagerCpu,
+      String upgradeMode,
+      java.time.Duration checkpointInterval) {
+    // The operator's settings these come from, as FDP's chart sets them.
+    static final String JOB_MANAGER_MEMORY = "FDP_RUNNER_JOB_MANAGER_MEMORY";
+    static final String JOB_MANAGER_CPU = "FDP_RUNNER_JOB_MANAGER_CPU";
+    static final String TASK_MANAGER_MEMORY = "FDP_RUNNER_TASK_MANAGER_MEMORY";
+    static final String TASK_MANAGER_CPU = "FDP_RUNNER_TASK_MANAGER_CPU";
+    static final String UPGRADE_MODE = "FDP_RUNNER_UPGRADE_MODE";
+    static final String CHECKPOINT_INTERVAL = "FDP_RUNNER_CHECKPOINT_INTERVAL";
+
+    public FlinkDeploymentSettings {
+      for (var entry :
+          Map.of(
+                  JOB_MANAGER_MEMORY, String.valueOf(jobManagerMemory),
+                  JOB_MANAGER_CPU, String.valueOf(jobManagerCpu),
+                  TASK_MANAGER_MEMORY, String.valueOf(taskManagerMemory),
+                  TASK_MANAGER_CPU, String.valueOf(taskManagerCpu),
+                  UPGRADE_MODE, String.valueOf(upgradeMode))
+              .entrySet())
+        if (entry.getValue().isBlank() || "null".equals(entry.getValue()))
+          throw new IllegalArgumentException(entry.getKey() + " is required");
+      Objects.requireNonNull(checkpointInterval, CHECKPOINT_INTERVAL);
+      if (checkpointInterval.toMillis() < 1)
+        throw new IllegalArgumentException(CHECKPOINT_INTERVAL + " must be positive");
+    }
+
+    /** From the operator's settings; empty when the chart gives none of them. */
+    static java.util.Optional<FlinkDeploymentSettings> from(
+        com.forwardmeasure.dataprocessing.api.RunnerEnvironment settings) {
+      if (settings.optional(UPGRADE_MODE).isEmpty()) return java.util.Optional.empty();
+      return java.util.Optional.of(
+          new FlinkDeploymentSettings(
+              settings.required(JOB_MANAGER_MEMORY),
+              settings.required(JOB_MANAGER_CPU),
+              settings.required(TASK_MANAGER_MEMORY),
+              settings.required(TASK_MANAGER_CPU),
+              settings.required(UPGRADE_MODE),
+              java.time.Duration.parse(settings.required(CHECKPOINT_INTERVAL))));
+    }
+  }
+
+  /**
+   * How a bounded run resolved to Spark runs on Kubernetes: the master URL the driver uses, and
+   * each executor's cores and memory. The run's parallelism decides how many executors it asks for.
+   */
+  public record SparkSettings(String master, int executorCores, String executorMemory) {
+    public SparkSettings {
+      Objects.requireNonNull(master, "master");
+      Objects.requireNonNull(executorMemory, "executorMemory");
+      if (!master.startsWith("k8s://")) {
+        throw new IllegalArgumentException(
+            "The Spark master for dispatched runs must be k8s://...; it is '" + master + "'");
+      }
+      if (executorCores < 1) {
+        throw new IllegalArgumentException(
+            "Spark executor cores must be 1 or more; it is " + executorCores);
+      }
+      if (!executorMemory.matches("[0-9]+[kKmMgGtT]")) {
+        throw new IllegalArgumentException(
+            "Spark executor memory must be a size such as 4g; it is '" + executorMemory + "'");
+      }
+    }
+
+    /** The executors a run of {@code parallelism} asks for: enough cores for every slot. */
+    public int executorsFor(int parallelism) {
+      int slots = Math.max(1, parallelism);
+      return (slots + executorCores - 1) / executorCores;
+    }
+  }
+
   private final KubernetesClient client;
   private final String defaultFlinkImage;
   private final String defaultJarUri;
@@ -56,6 +190,11 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
   private final String runnerServiceAccount;
   private final String pulsarServiceUrl;
   private final String pulsarAuthSecretName;
+  private final SparkSettings spark;
+  private final RunLocations locations;
+  private final RunSecrets secrets;
+  private final FlinkDeploymentSettings flinkDeployments;
+  private final KubernetesSerialization serialization = new KubernetesSerialization();
 
   public Fabric8WorkloadApplier(
       KubernetesClient client,
@@ -98,6 +237,96 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
       String runnerServiceAccount,
       String pulsarServiceUrl,
       String pulsarAuthSecretName) {
+    this(
+        client,
+        defaultFlinkImage,
+        defaultJarUri,
+        flinkVersion,
+        runnerServiceAccount,
+        pulsarServiceUrl,
+        pulsarAuthSecretName,
+        null,
+        RunLocations.none());
+  }
+
+  /**
+   * @param spark how runs resolved to Spark run on Kubernetes; {@code null} when this operator runs
+   *     no Spark runs, and a run resolved to Spark is then refused with that reason
+   * @param locations the deployment's named locations and input prefixes, given to every pod a run
+   *     starts
+   */
+  public Fabric8WorkloadApplier(
+      KubernetesClient client,
+      String defaultFlinkImage,
+      String defaultJarUri,
+      String flinkVersion,
+      String runnerServiceAccount,
+      String pulsarServiceUrl,
+      String pulsarAuthSecretName,
+      SparkSettings spark,
+      RunLocations locations) {
+    this(
+        client,
+        defaultFlinkImage,
+        defaultJarUri,
+        flinkVersion,
+        runnerServiceAccount,
+        pulsarServiceUrl,
+        pulsarAuthSecretName,
+        spark,
+        locations,
+        RunSecrets.none(),
+        null);
+  }
+
+  /**
+   * @param secrets each tenant's run Secrets, mounted in every pod of that tenant's runs only
+   */
+  public Fabric8WorkloadApplier(
+      KubernetesClient client,
+      String defaultFlinkImage,
+      String defaultJarUri,
+      String flinkVersion,
+      String runnerServiceAccount,
+      String pulsarServiceUrl,
+      String pulsarAuthSecretName,
+      SparkSettings spark,
+      RunLocations locations,
+      RunSecrets secrets) {
+    this(
+        client,
+        defaultFlinkImage,
+        defaultJarUri,
+        flinkVersion,
+        runnerServiceAccount,
+        pulsarServiceUrl,
+        pulsarAuthSecretName,
+        spark,
+        locations,
+        secrets,
+        null);
+  }
+
+  /**
+   * @param flinkDeployments how a continuous run's FlinkDeployment is sized; null when continuous
+   *     runs are not configured, and each is refused
+   */
+  public Fabric8WorkloadApplier(
+      KubernetesClient client,
+      String defaultFlinkImage,
+      String defaultJarUri,
+      String flinkVersion,
+      String runnerServiceAccount,
+      String pulsarServiceUrl,
+      String pulsarAuthSecretName,
+      SparkSettings spark,
+      RunLocations locations,
+      RunSecrets secrets,
+      FlinkDeploymentSettings flinkDeployments) {
+    this.flinkDeployments = flinkDeployments;
+    this.spark = spark;
+    this.locations = Objects.requireNonNull(locations, "locations");
+    this.secrets = Objects.requireNonNull(secrets, "secrets");
     this.client = Objects.requireNonNull(client, "client");
     this.defaultFlinkImage = Objects.requireNonNull(defaultFlinkImage, "defaultFlinkImage");
     this.defaultJarUri = Objects.requireNonNull(defaultJarUri, "defaultJarUri");
@@ -112,18 +341,37 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
   }
 
   @Override
-  public void apply(
-      String namespace, String targetKind, String targetName, Map<String, Object> manifest) {
+  public void apply(String namespace, String targetKind, String targetName, RunManifest manifest) {
     String ns = (namespace == null || namespace.isBlank()) ? "default" : namespace;
     String configMapName = targetName + "-plan";
-    applyPlanConfigMap(ns, configMapName, manifest);
     if ("FlinkDeployment".equals(targetKind)) {
+      applyPlanConfigMap(buildPlanConfigMap(ns, configMapName, manifest, Map.of()));
       applyFlinkDeployment(ns, targetName, configMapName, manifest);
     } else if ("Job".equals(targetKind)) {
-      applyBatchJob(ns, targetName, configMapName, manifest);
+      if (isSpark(manifest)) {
+        Map<String, String> sparkFiles = sparkPlanFiles(ns, targetName, configMapName, manifest);
+        applyPlanConfigMap(buildPlanConfigMap(ns, configMapName, manifest, sparkFiles));
+        Job applied = applyJob(ns, buildBatchJob(ns, targetName, configMapName, manifest));
+        client
+            .services()
+            .inNamespace(ns)
+            .resource(buildSparkDriverService(ns, targetName, applied))
+            .forceConflicts()
+            .serverSideApply();
+      } else {
+        applyPlanConfigMap(buildPlanConfigMap(ns, configMapName, manifest, Map.of()));
+        applyJob(ns, buildBatchJob(ns, targetName, configMapName, manifest));
+      }
     } else {
       throw new IllegalArgumentException("Unsupported DataPipeline targetKind: " + targetKind);
     }
+  }
+
+  /** Whether a manifest's run was resolved to Spark. */
+  static boolean isSpark(RunManifest manifest) {
+    Object backend = manifest.backend();
+    return backend != null
+        && RunnerBackend.fromId(String.valueOf(backend)).family() == RunnerBackend.Family.SPARK;
   }
 
   @Override
@@ -205,34 +453,58 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
     client.configMaps().inNamespace(ns).withName(targetName + "-plan").delete();
   }
 
-  private void applyPlanConfigMap(
-      String namespace, String configMapName, Map<String, Object> manifest) {
-    Map<String, String> labels = extractLabels(manifest);
-    List<OwnerReference> owners = extractOwnerRefs(manifest);
-    ConfigMap cm =
-        new ConfigMapBuilder()
-            .withNewMetadata()
-            .withName(configMapName)
-            .withNamespace(namespace)
-            .withLabels(labels)
-            .withOwnerReferences(owners)
-            .endMetadata()
-            .withImmutable(false)
-            .addToData("pipeline.yaml", Objects.toString(manifest.get("pipelineYaml"), ""))
-            .addToData(
-                "resolved-schemas.json",
-                Objects.toString(manifest.get("resolvedSchemasJson"), "{}"))
-            .build();
-    client.configMaps().inNamespace(namespace).resource(cm).forceConflicts().serverSideApply();
+  private void applyPlanConfigMap(ConfigMap cm) {
+    client
+        .configMaps()
+        .inNamespace(cm.getMetadata().getNamespace())
+        .resource(cm)
+        .forceConflicts()
+        .serverSideApply();
   }
 
-  private void applyBatchJob(
-      String namespace, String name, String configMapName, Map<String, Object> manifest) {
-    String image = resolveImage(manifest);
+  /** The run's plan ConfigMap: its pipeline, pinned schemas and any runner files. */
+  ConfigMap buildPlanConfigMap(
+      String namespace,
+      String configMapName,
+      RunManifest manifest,
+      Map<String, String> runnerFiles) {
     Map<String, String> labels = extractLabels(manifest);
     List<OwnerReference> owners = extractOwnerRefs(manifest);
-    java.util.List<io.fabric8.kubernetes.api.model.Volume> jobVolumes =
-        new java.util.ArrayList<>(
+    return new ConfigMapBuilder()
+        .withNewMetadata()
+        .withName(configMapName)
+        .withNamespace(namespace)
+        .withLabels(labels)
+        .withOwnerReferences(owners)
+        .endMetadata()
+        .withImmutable(false)
+        .addToData("pipeline.yaml", required(manifest.pipelineYaml(), "pipelineYaml"))
+        .addToData("resolved-schemas.json", Objects.toString(manifest.resolvedSchemasJson(), "{}"))
+        .addToData(runnerFiles)
+        .build();
+  }
+
+  private Job applyJob(String namespace, Job job) {
+    return client
+        .batch()
+        .v1()
+        .jobs()
+        .inNamespace(namespace)
+        .resource(job)
+        .forceConflicts()
+        .serverSideApply();
+  }
+
+  /**
+   * What every pod of a bounded run gets, the Job pod and (for Spark) each executor pod alike: the
+   * plan and pinned schemas, a writable {@code /tmp}, the Pulsar client secret when there is one,
+   * and the run's environment.
+   */
+  record RunPod(List<Volume> volumes, List<VolumeMount> mounts, List<EnvVar> env) {}
+
+  RunPod runPod(String configMapName, RunManifest manifest) {
+    List<Volume> volumes =
+        new ArrayList<>(
             List.of(
                 new VolumeBuilder()
                     .withName("plan")
@@ -244,130 +516,348 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
                     .withName("tmp")
                     .withEmptyDir(new EmptyDirVolumeSource())
                     .build()));
-    java.util.List<io.fabric8.kubernetes.api.model.VolumeMount> jobMounts =
-        new java.util.ArrayList<>(
+    List<VolumeMount> mounts =
+        new ArrayList<>(
             List.of(
                 new VolumeMountBuilder()
                     .withName("plan")
-                    .withMountPath("/etc/fdp/plan")
+                    .withMountPath(PLAN_DIR)
                     .withReadOnly(true)
                     .build(),
                 new VolumeMountBuilder().withName("tmp").withMountPath("/tmp").build()));
-    java.util.List<io.fabric8.kubernetes.api.model.EnvVar> jobEnv =
-        new java.util.ArrayList<>(
-            List.of(
-                new EnvVarBuilder()
-                    .withName("FDP_RUN_ID")
-                    .withValue(Objects.toString(manifest.get("runId"), ""))
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_EXPECTED_DIGEST")
-                    .withValue(Objects.toString(manifest.get("expectedDigest"), ""))
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_EXECUTION_MODE")
-                    .withValue(Objects.toString(manifest.get("executionMode"), "BOUNDED"))
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_DELIVERY")
-                    .withValue(Objects.toString(manifest.get("delivery"), "AT_LEAST_ONCE"))
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_PIPELINE_YAML_PATH")
-                    .withValue("/etc/fdp/plan/pipeline.yaml")
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_RESOLVED_SCHEMAS_PATH")
-                    .withValue("/etc/fdp/plan/resolved-schemas.json")
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_PULSAR_SERVICE_URL")
-                    .withValue(pulsarServiceUrl)
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_PARALLELISM")
-                    .withValue(String.valueOf(manifest.getOrDefault("parallelism", 1)))
-                    .build(),
-                new EnvVarBuilder()
-                    .withName("FDP_LOWERING_BACKEND")
-                    .withValue(String.valueOf(manifest.getOrDefault("backend", "flink")))
-                    .build()));
+    List<EnvVar> env = new ArrayList<>(runEnv(manifest));
     if (pulsarAuthSecretName != null) {
-      jobVolumes.add(
+      volumes.add(
           new VolumeBuilder()
               .withName("pulsar-client")
               .withNewSecret()
               .withSecretName(pulsarAuthSecretName)
               .endSecret()
               .build());
-      jobMounts.add(
+      mounts.add(
           new VolumeMountBuilder()
               .withName("pulsar-client")
               .withMountPath("/var/run/secrets/pulsar")
               .withReadOnly(true)
               .build());
-      jobEnv.add(
-          new EnvVarBuilder()
-              .withName("FDP_PULSAR_AUTH_TOKEN_FILE")
-              .withValue("/var/run/secrets/pulsar/token")
-              .build());
+      env.add(env(RunnerEnvironment.PULSAR_AUTH_TOKEN_FILE, "/var/run/secrets/pulsar/token"));
     }
-    Job job =
-        new JobBuilder()
-            .withNewMetadata()
-            .withName(name)
-            .withNamespace(namespace)
-            .withLabels(labels)
-            .withOwnerReferences(owners)
-            .endMetadata()
-            .withNewSpec()
-            .withBackoffLimit(1)
-            .withNewTemplate()
-            .withNewMetadata()
-            .withLabels(labels)
-            .endMetadata()
-            .withNewSpec()
-            .withRestartPolicy("Never")
-            .withServiceAccountName(runnerServiceAccount)
-            .withSecurityContext(
-                new PodSecurityContextBuilder()
-                    .withRunAsNonRoot(true)
-                    .withNewSeccompProfile()
-                    .withType("RuntimeDefault")
-                    .endSeccompProfile()
-                    .build())
-            .withVolumes(jobVolumes)
-            .withContainers(
-                new ContainerBuilder()
-                    .withName("fdp-runner")
-                    .withImage(image)
-                    .withSecurityContext(
-                        new SecurityContextBuilder()
-                            .withAllowPrivilegeEscalation(false)
-                            .withReadOnlyRootFilesystem(true)
-                            .withNewCapabilities()
-                            .withDrop("ALL")
-                            .endCapabilities()
-                            .build())
-                    .withVolumeMounts(jobMounts)
-                    .withEnv(jobEnv)
-                    .build())
-            .endSpec()
-            .endTemplate()
-            .endSpec()
+    volumes.addAll(locations.volumes());
+    mounts.addAll(locations.mounts());
+    env.addAll(locations.env());
+    if (!secrets.folders().isEmpty()) {
+      String tenant = Objects.toString(manifest.tenantId(), "");
+      volumes.addAll(secrets.volumes(tenant));
+      mounts.addAll(secrets.mounts());
+      env.add(env(RunnerEnvironment.SECRETS_DIR, secrets.directory()));
+    }
+    return new RunPod(List.copyOf(volumes), List.copyOf(mounts), List.copyOf(env));
+  }
+
+  /**
+   * The run's own settings, the same in every pod of the run, bounded or continuous: who it is, for
+   * which tenant, what it runs and how. Each comes from the run's manifest; one that is missing
+   * refuses the run rather than letting the runner guess.
+   */
+  List<EnvVar> runEnv(RunManifest manifest) {
+    List<EnvVar> env = new ArrayList<>();
+    env.add(env(RunnerEnvironment.RUN_ID, required(manifest.runId(), "runId")));
+    env.add(
+        env(
+            RunnerEnvironment.EXPECTED_DIGEST,
+            required(manifest.expectedDigest(), "expectedDigest")));
+    env.add(env(RunnerEnvironment.TENANT_ID, required(manifest.tenantId(), "tenantId")));
+    env.add(
+        env(RunnerEnvironment.PIPELINE_NAME, required(manifest.pipelineName(), "pipelineName")));
+    String mode = required(manifest.executionMode(), "executionMode");
+    env.add(env(RunnerEnvironment.EXECUTION_MODE, mode));
+    env.add(env(RunnerEnvironment.DELIVERY, required(manifest.delivery(), "delivery")));
+    env.add(env(RunnerEnvironment.ERROR_OUTPUT, required(manifest.errorOutput(), "errorOutput")));
+    env.add(
+        env(
+            RunnerEnvironment.MAX_ERROR_RATIO,
+            required(manifest.maxErrorRatio(), "maxErrorRatio")));
+    env.add(
+        env(
+            RunnerEnvironment.INCLUDE_OFFENDING_VALUE,
+            required(manifest.includeOffendingValue(), "includeOffendingValue")));
+    env.add(env(RunnerEnvironment.PIPELINE_YAML_PATH, PLAN_DIR + "/pipeline.yaml"));
+    env.add(env(RunnerEnvironment.RESOLVED_SCHEMAS_PATH, PLAN_DIR + "/resolved-schemas.json"));
+    // The plan's own directory is the only place index settings files are read from.
+    env.add(env(RunnerEnvironment.ALLOWED_SETTINGS_ROOT, PLAN_DIR));
+    env.add(env(RunnerEnvironment.PULSAR_SERVICE_URL, pulsarServiceUrl));
+    env.add(env(RunnerEnvironment.PARALLELISM, required(manifest.parallelism(), "parallelism")));
+    env.add(
+        env(
+            RunnerEnvironment.REQUESTED_BACKEND,
+            required(manifest.requestedBackend(), "requestedBackend")));
+    env.add(env(RunnerEnvironment.LOWERING_BACKEND, required(manifest.backend(), "backend")));
+    if (com.forwardmeasure.dataprocessing.api.ExecutionMode.CONTINUOUS.name().equals(mode))
+      env.add(
+          env(
+              RunnerEnvironment.CHECKPOINT_INTERVAL_MS,
+              String.valueOf(flinkDeployments().checkpointInterval().toMillis())));
+    return List.copyOf(env);
+  }
+
+  private FlinkDeploymentSettings flinkDeployments() {
+    if (flinkDeployments == null)
+      throw new IllegalStateException(
+          "A continuous run needs the operator's FlinkDeployment settings"
+              + " (runners.flink.deployment.*: "
+              + FlinkDeploymentSettings.JOB_MANAGER_MEMORY
+              + ", ... "
+              + FlinkDeploymentSettings.CHECKPOINT_INTERVAL
+              + "), and none are set");
+    return flinkDeployments;
+  }
+
+  /** What the DataPipeline gives, or else the operator's {@code setting}. */
+  private static String given(String value, String setting) {
+    return value == null || value.isBlank() ? setting : value;
+  }
+
+  /** A setting of the run the runner needs; a run without it is refused, never guessed. */
+  private static String required(Object value, String what) {
+    if (value == null || value.toString().isBlank())
+      throw new IllegalArgumentException("The run's manifest has no " + what);
+    return value.toString();
+  }
+
+  private static EnvVar env(String name, String value) {
+    return new EnvVarBuilder().withName(name).withValue(value).build();
+  }
+
+  private static EnvVar fieldEnv(String name, String fieldPath) {
+    return new EnvVarBuilder()
+        .withName(name)
+        .withNewValueFrom()
+        .withNewFieldRef()
+        .withFieldPath(fieldPath)
+        .endFieldRef()
+        .endValueFrom()
+        .build();
+  }
+
+  private static PodSecurityContext podSecurity() {
+    return new PodSecurityContextBuilder()
+        .withRunAsNonRoot(true)
+        .withNewSeccompProfile()
+        .withType("RuntimeDefault")
+        .endSeccompProfile()
+        .build();
+  }
+
+  private static SecurityContext containerSecurity() {
+    return new SecurityContextBuilder()
+        .withAllowPrivilegeEscalation(false)
+        .withReadOnlyRootFilesystem(true)
+        .withNewCapabilities()
+        .withDrop("ALL")
+        .endCapabilities()
+        .build();
+  }
+
+  /**
+   * The bounded run's Job. Its runner container keeps a termination message file, where the runner
+   * writes the run outcome. For a run resolved to Spark the pod is the Spark driver: it is labelled
+   * for its headless Service, and knows its own pod name and address (downward API) and where its
+   * Spark configuration is.
+   */
+  Job buildBatchJob(String namespace, String name, String configMapName, RunManifest manifest) {
+    String image = resolveImage(manifest);
+    Map<String, String> labels = extractLabels(manifest);
+    List<OwnerReference> owners = extractOwnerRefs(manifest);
+    RunPod pod = runPod(configMapName, manifest);
+    Map<String, String> podLabels = new LinkedHashMap<>(labels);
+    List<EnvVar> env = new ArrayList<>(pod.env());
+    if (isSpark(manifest)) {
+      requireSpark(name);
+      podLabels.put(SPARK_DRIVER_LABEL, name);
+      env.add(env(RunnerEnvironment.SPARK_MASTER, spark.master()));
+      env.add(env(RunnerEnvironment.SPARK_CONF_PATH, PLAN_DIR + "/" + SPARK_PROPERTIES_KEY));
+      env.add(fieldEnv(RunnerEnvironment.POD_NAME, "metadata.name"));
+      env.add(fieldEnv(RunnerEnvironment.POD_IP, "status.podIP"));
+    }
+    return new JobBuilder()
+        .withNewMetadata()
+        .withName(name)
+        .withNamespace(namespace)
+        .withLabels(labels)
+        .withOwnerReferences(owners)
+        .endMetadata()
+        .withNewSpec()
+        .withBackoffLimit(1)
+        .withNewTemplate()
+        .withNewMetadata()
+        .withLabels(podLabels)
+        .endMetadata()
+        .withNewSpec()
+        .withRestartPolicy("Never")
+        .withServiceAccountName(runnerServiceAccount)
+        .withSecurityContext(podSecurity())
+        .withVolumes(pod.volumes())
+        .withContainers(
+            new ContainerBuilder()
+                .withName(RunnerTermination.RUNNER_CONTAINER)
+                .withImage(image)
+                .withSecurityContext(containerSecurity())
+                .withTerminationMessagePath(TERMINATION_MESSAGE_PATH)
+                .withTerminationMessagePolicy("File")
+                .withVolumeMounts(pod.mounts())
+                .withEnv(env)
+                .build())
+        .endSpec()
+        .endTemplate()
+        .endSpec()
+        .build();
+  }
+
+  private void requireSpark(String name) {
+    if (spark == null) {
+      throw new IllegalArgumentException(
+          "Run "
+              + name
+              + " was resolved to "
+              + RunnerBackend.BEAM_SPARK.id()
+              + ", but this operator has no Spark settings (FDP_SPARK_ENABLED with"
+              + " FDP_SPARK_MASTER); enable runners.spark in the FDP release");
+    }
+  }
+
+  /** The Spark driver's headless Service: {@code <job>-driver}, owned by the Job. */
+  static String sparkDriverServiceName(String jobName) {
+    String base = jobName.length() > 56 ? jobName.substring(0, 56) : jobName;
+    return base.replaceAll("-+$", "") + "-driver";
+  }
+
+  /**
+   * The headless Service that gives the Spark driver (the Job's pod) a stable address for its
+   * executors. It is owned by the Job, so it goes when the Job goes. It publishes the pod before it
+   * is ready: the driver is reached as soon as it listens.
+   */
+  Service buildSparkDriverService(String namespace, String jobName, Job job) {
+    if (job == null || job.getMetadata() == null || job.getMetadata().getUid() == null) {
+      throw new IllegalStateException(
+          "Job " + jobName + " has no UID after apply; its driver Service cannot be owned by it");
+    }
+    return new ServiceBuilder()
+        .withNewMetadata()
+        .withName(sparkDriverServiceName(jobName))
+        .withNamespace(namespace)
+        .withLabels(job.getMetadata().getLabels())
+        .withOwnerReferences(
+            new OwnerReferenceBuilder()
+                .withApiVersion("batch/v1")
+                .withKind("Job")
+                .withName(jobName)
+                .withUid(job.getMetadata().getUid())
+                .withController(true)
+                .withBlockOwnerDeletion(true)
+                .build())
+        .endMetadata()
+        .withNewSpec()
+        .withClusterIP("None")
+        .withPublishNotReadyAddresses(true)
+        .withSelector(Map.of(SPARK_DRIVER_LABEL, jobName))
+        .addNewPort()
+        .withName("driver-rpc")
+        .withPort(SPARK_DRIVER_PORT)
+        .withNewTargetPort(SPARK_DRIVER_PORT)
+        .withProtocol("TCP")
+        .endPort()
+        .addNewPort()
+        .withName("block-manager")
+        .withPort(SPARK_BLOCK_MANAGER_PORT)
+        .withNewTargetPort(SPARK_BLOCK_MANAGER_PORT)
+        .withProtocol("TCP")
+        .endPort()
+        .endSpec()
+        .build();
+  }
+
+  /**
+   * The Spark driver's files in the run's plan ConfigMap: its Spark configuration ({@value
+   * #SPARK_PROPERTIES_KEY}) and the executor pod template ({@value #SPARK_EXECUTOR_TEMPLATE_KEY}).
+   * The driver adds its own pod name and address, which only its pod knows, at start.
+   */
+  Map<String, String> sparkPlanFiles(
+      String namespace, String jobName, String configMapName, RunManifest manifest) {
+    requireSpark(jobName);
+    String image = resolveImage(manifest);
+    int parallelism = manifest.parallelism();
+    Map<String, String> conf = new TreeMap<>();
+    conf.put("spark.master", spark.master());
+    conf.put("spark.submit.deployMode", "client");
+    conf.put("spark.kubernetes.namespace", namespace);
+    conf.put("spark.kubernetes.container.image", image);
+    conf.put("spark.kubernetes.authenticate.executor.serviceAccountName", runnerServiceAccount);
+    conf.put(
+        "spark.kubernetes.executor.podTemplateFile", PLAN_DIR + "/" + SPARK_EXECUTOR_TEMPLATE_KEY);
+    conf.put("spark.kubernetes.executor.podTemplateContainerName", SPARK_EXECUTOR_CONTAINER);
+    conf.put("spark.kubernetes.executor.podNamePrefix", executorPodNamePrefix(jobName));
+    conf.put("spark.kubernetes.executor.deleteOnTermination", "true");
+    conf.put("spark.driver.host", sparkDriverServiceName(jobName) + "." + namespace + ".svc");
+    conf.put("spark.driver.port", String.valueOf(SPARK_DRIVER_PORT));
+    conf.put("spark.driver.blockManager.port", String.valueOf(SPARK_BLOCK_MANAGER_PORT));
+    conf.put("spark.executor.instances", String.valueOf(spark.executorsFor(parallelism)));
+    conf.put("spark.executor.cores", String.valueOf(spark.executorCores()));
+    conf.put("spark.executor.memory", spark.executorMemory());
+    conf.put("spark.default.parallelism", String.valueOf(Math.max(1, parallelism)));
+    StringBuilder properties = new StringBuilder();
+    conf.forEach((k, v) -> properties.append(k).append('=').append(propertyValue(v)).append('\n'));
+    Map<String, String> files = new LinkedHashMap<>();
+    files.put(SPARK_PROPERTIES_KEY, properties.toString());
+    files.put(
+        SPARK_EXECUTOR_TEMPLATE_KEY,
+        new KubernetesSerialization().asYaml(sparkExecutorPodTemplate(configMapName, manifest)));
+    return files;
+  }
+
+  /**
+   * The executor pod template: the Job pod's own volumes, mounts and run environment (the same
+   * {@link RunPod}), the runner service account, and the same pod and container hardening. Spark
+   * adds the image, resources, its own environment and the owner reference to the driver pod.
+   */
+  Pod sparkExecutorPodTemplate(String configMapName, RunManifest manifest) {
+    RunPod pod = runPod(configMapName, manifest);
+    Map<String, String> labels = new LinkedHashMap<>(extractLabels(manifest));
+    labels.remove(SPARK_DRIVER_LABEL);
+    Container executor =
+        new ContainerBuilder()
+            .withName(SPARK_EXECUTOR_CONTAINER)
+            .withSecurityContext(containerSecurity())
+            .withVolumeMounts(pod.mounts())
+            .withEnv(pod.env())
             .build();
-    client
-        .batch()
-        .v1()
-        .jobs()
-        .inNamespace(namespace)
-        .resource(job)
-        .forceConflicts()
-        .serverSideApply();
+    return new PodBuilder()
+        .withNewMetadata()
+        .withLabels(labels)
+        .endMetadata()
+        .withNewSpec()
+        .withServiceAccountName(runnerServiceAccount)
+        .withSecurityContext(podSecurity())
+        .withVolumes(pod.volumes())
+        .withContainers(executor)
+        .endSpec()
+        .build();
+  }
+
+  /** At most 47 characters, as Spark requires of an executor pod name prefix. */
+  static String executorPodNamePrefix(String jobName) {
+    String prefix = jobName.length() > 47 ? jobName.substring(0, 47) : jobName;
+    return prefix.replaceAll("-+$", "");
+  }
+
+  private static String propertyValue(String value) {
+    if (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
+      throw new IllegalArgumentException("A Spark setting may not hold a line break: " + value);
+    }
+    return value.replace("\\", "\\\\");
   }
 
   private void applyFlinkDeployment(
-      String namespace, String name, String configMapName, Map<String, Object> manifest) {
+      String namespace, String name, String configMapName, RunManifest manifest) {
     GenericKubernetesResource resource =
         buildFlinkDeploymentResource(namespace, name, configMapName, manifest);
     client
@@ -379,23 +869,24 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
   }
 
   GenericKubernetesResource buildFlinkDeploymentResource(
-      String namespace, String name, String configMapName, Map<String, Object> manifest) {
+      String namespace, String name, String configMapName, RunManifest manifest) {
     String image = resolveImage(manifest);
-    String jarUri = Objects.toString(manifest.get("jarUri"), "");
+    String jarUri = Objects.toString(manifest.jarUri(), "");
     if (jarUri.isBlank()) {
       jarUri = defaultJarUri;
     }
     String entryClass =
         Objects.toString(
-            manifest.get("entryClass"),
-            "com.forwardmeasure.dataprocessing.runtime.flink.FdpRunnerMain");
+            manifest.entryClass(), "com.forwardmeasure.dataprocessing.runtime.flink.FdpRunnerMain");
     Map<String, String> labels = extractLabels(manifest);
     List<OwnerReference> owners = extractOwnerRefs(manifest);
-    int parallelism = manifest.get("parallelism") instanceof Number n ? n.intValue() : 1;
-    String jmMem = Objects.toString(manifest.get("jobManagerMemory"), "1024m");
-    String tmMem = Objects.toString(manifest.get("taskManagerMemory"), "2048m");
-    String upgradeMode = Objects.toString(manifest.get("upgradeMode"), "last-state");
-    String checkpointDir = Objects.toString(manifest.get("checkpointDir"), "");
+    int parallelism = Integer.parseInt(required(manifest.parallelism(), "parallelism"));
+    // What the DataPipeline gives, otherwise the operator's settings: never a guess.
+    FlinkDeploymentSettings sizing = flinkDeployments();
+    String jmMem = given(manifest.jobManagerMemory(), sizing.jobManagerMemory());
+    String tmMem = given(manifest.taskManagerMemory(), sizing.taskManagerMemory());
+    String upgradeMode = given(manifest.upgradeMode(), sizing.upgradeMode());
+    String checkpointDir = Objects.toString(manifest.checkpointDir(), "");
 
     Map<String, String> flinkConf = new LinkedHashMap<>();
     flinkConf.put("taskmanager.numberOfTaskSlots", String.valueOf(Math.max(1, parallelism)));
@@ -411,8 +902,16 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
     spec.put("flinkVersion", flinkVersion);
     spec.put("serviceAccount", runnerServiceAccount);
     spec.put("flinkConfiguration", flinkConf);
-    spec.put("jobManager", Map.of("resource", Map.of("memory", jmMem, "cpu", 1)));
-    spec.put("taskManager", Map.of("resource", Map.of("memory", tmMem, "cpu", 1)));
+    spec.put(
+        "jobManager",
+        Map.of(
+            "resource",
+            Map.of("memory", jmMem, "cpu", Double.parseDouble(sizing.jobManagerCpu()))));
+    spec.put(
+        "taskManager",
+        Map.of(
+            "resource",
+            Map.of("memory", tmMem, "cpu", Double.parseDouble(sizing.taskManagerCpu()))));
     spec.put(
         "job",
         Map.of(
@@ -424,52 +923,30 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
             "args",
                 List.of(
                     "--run-id",
-                    Objects.toString(manifest.get("runId"), ""),
+                    required(manifest.runId(), "runId"),
                     "--expected-digest",
-                    Objects.toString(manifest.get("expectedDigest"), ""),
+                    required(manifest.expectedDigest(), "expectedDigest"),
                     "--pipeline-yaml",
-                    "/etc/fdp/plan/pipeline.yaml",
+                    PLAN_DIR + "/pipeline.yaml",
                     "--resolved-schemas",
-                    "/etc/fdp/plan/resolved-schemas.json")));
-    java.util.List<Map<String, Object>> flinkVolumes =
-        new java.util.ArrayList<>(
-            List.of(
-                Map.of("name", "plan", "configMap", Map.of("name", configMapName)),
-                Map.of("name", "tmp", "emptyDir", Map.of())));
-    java.util.List<Map<String, Object>> flinkMounts =
-        new java.util.ArrayList<>(
-            List.of(
-                Map.of("name", "plan", "mountPath", "/etc/fdp/plan", "readOnly", true),
-                Map.of("name", "tmp", "mountPath", "/tmp")));
-    Map<String, Object> flinkMainContainer = new LinkedHashMap<>();
-    flinkMainContainer.put("name", "flink-main-container");
-    // Codex V1: expose FDP_PULSAR_SERVICE_URL on flink-main-container in podTemplate so both
-    // JobManager and TaskManager enforce host-scoped platform JWT attachment (fail-closed).
-    java.util.List<Map<String, Object>> flinkEnv =
-        new java.util.ArrayList<>(
-            List.of(Map.of("name", "FDP_PULSAR_SERVICE_URL", "value", pulsarServiceUrl)));
-    if (pulsarAuthSecretName != null) {
-      flinkVolumes.add(
-          Map.of("name", "pulsar-client", "secret", Map.of("secretName", pulsarAuthSecretName)));
-      flinkMounts.add(
-          Map.of(
-              "name", "pulsar-client", "mountPath", "/var/run/secrets/pulsar", "readOnly", true));
-      flinkEnv.add(
-          Map.of("name", "FDP_PULSAR_AUTH_TOKEN_FILE", "value", "/var/run/secrets/pulsar/token"));
-    }
-    flinkMainContainer.put("env", flinkEnv);
-    flinkMainContainer.put("volumeMounts", flinkMounts);
-    spec.put(
-        "podTemplate",
-        Map.of(
-            "spec",
-            Map.of(
-                "securityContext",
-                Map.of("runAsNonRoot", true, "seccompProfile", Map.of("type", "RuntimeDefault")),
-                "volumes",
-                flinkVolumes,
-                "containers",
-                List.of(flinkMainContainer))));
+                    PLAN_DIR + "/resolved-schemas.json")));
+    // The job and task managers' pods get what every pod of a run gets (runPod): the plan, /tmp,
+    // the Pulsar client secret, the deployment's locations, the tenant's run secrets, and the run's
+    // own settings, FDP_PULSAR_SERVICE_URL among them.
+    RunPod pod = runPod(configMapName, manifest);
+    PodTemplateSpec podTemplate =
+        new PodTemplateSpecBuilder()
+            .withNewSpec()
+            .withSecurityContext(podSecurity())
+            .withVolumes(pod.volumes())
+            .addNewContainer()
+            .withName(FLINK_MAIN_CONTAINER)
+            .withEnv(pod.env())
+            .withVolumeMounts(pod.mounts())
+            .endContainer()
+            .endSpec()
+            .build();
+    spec.put(POD_TEMPLATE, asMap(podTemplate));
 
     return new GenericKubernetesResourceBuilder()
         .withApiVersion("flink.apache.org/v1beta1")
@@ -484,39 +961,41 @@ public final class Fabric8WorkloadApplier implements DataPipelineReconciler.Work
         .build();
   }
 
-  private String resolveImage(Map<String, Object> manifest) {
-    Object raw = manifest.get("image");
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> asMap(Object resource) {
+    return serialization.convertValue(resource, Map.class);
+  }
+
+  private String resolveImage(RunManifest manifest) {
+    Object raw = manifest.image();
     if (raw instanceof String s && !s.isBlank()) {
       return s;
+    }
+    if (isSpark(manifest)) {
+      // the Flink image cannot run a Spark run; the launcher names the Spark image on the resource
+      throw new IllegalArgumentException(
+          "Run resolved to "
+              + RunnerBackend.BEAM_SPARK.id()
+              + " names no runner image (DataPipeline spec.imageRef)");
     }
     return defaultFlinkImage;
   }
 
-  @SuppressWarnings("unchecked")
-  private static Map<String, String> extractLabels(Map<String, Object> manifest) {
-    Object meta = manifest.get("metadata");
-    if (meta instanceof Map<?, ?> m && m.get("labels") instanceof Map<?, ?> l) {
-      Map<String, String> out = new LinkedHashMap<>();
-      for (Map.Entry<?, ?> e : l.entrySet()) {
-        out.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));
-      }
-      return out;
-    }
+  private static Map<String, String> extractLabels(RunManifest manifest) {
+    if (!manifest.labels().isEmpty()) return new LinkedHashMap<>(manifest.labels());
     return Map.of("app.kubernetes.io/managed-by", "fdp-operator");
   }
 
-  private static List<OwnerReference> extractOwnerRefs(Map<String, Object> manifest) {
-    Object meta = manifest.get("metadata");
-    if (meta instanceof Map<?, ?> m
-        && m.get("ownerName") instanceof String ownerName
-        && m.get("ownerUid") instanceof String ownerUid
-        && !ownerUid.isBlank()) {
+  private static List<OwnerReference> extractOwnerRefs(RunManifest manifest) {
+    if (manifest.ownerName() != null
+        && manifest.ownerUid() != null
+        && !manifest.ownerUid().isBlank()) {
       return List.of(
           new OwnerReferenceBuilder()
               .withApiVersion(FdpPlanner.API_VERSION)
               .withKind("DataPipeline")
-              .withName(ownerName)
-              .withUid(ownerUid)
+              .withName(manifest.ownerName())
+              .withUid(manifest.ownerUid())
               .withController(true)
               .withBlockOwnerDeletion(true)
               .build());
