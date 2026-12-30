@@ -3,16 +3,11 @@
 # CloudNativePG, AWS RDS, Azure Database for PostgreSQL, or GCP Cloud SQL.
 
 namespace: forwardmeasure-data-processing
-# The published chart (helm-charts/publish_charts.sh). 0.1.2 is the first release that passes the
-# launcher its dispatch settings (FDP_DISPATCH_*) and the standalone migrations Job its
-# administrator credentials; 0.1.3 gives the runner ServiceAccount (Flink and Spark pods) the pull
-# secret. mode: local renders the helm-charts working tree instead, for chart
-# development only.
+# mode: repository deploys the published chart at the version environments/chart-versions.yaml
+# pins; mode: local renders the helm-charts working tree instead, for chart development only.
 chartSource:
   mode: repository
   localPath: ../../../../helm-charts/charts/forwardmeasure-data-processing-helm-chart/helm-chart-sources
-  repositoryChart: forwardmeasure/forwardmeasure-data-processing
-  version: "0.1.3"
 # Selects the launcher binding image (quarkus | spring | micronaut).
 framework: quarkus
 imagePullPolicy: IfNotPresent
@@ -63,11 +58,11 @@ imageVersions:
   operator:
     repository: docker.io/forwardmeasure/fdp-operator
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:6729854b7d78bf1f0044e27718aa802231f49b432bf399f0f444049b417e97b2"
+    digest: "sha256:6a0e3d9e4c412c38724a652f8408b3c54a19945941967ccbf6f35899afa3cb31"
   migrations:
     repository: docker.io/forwardmeasure/fdp-migrations
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:ab234cd5f1ea8ffec9916c1141ce2ef4a16e6a9f677d365ef77b444451d7b015"
+    digest: "sha256:84b0be94f5d092f61b470dea1b8816f8f1b25e5e6f8eef4fdf4e53d745eee740"
   launcher:
     repositories:
       quarkus: docker.io/forwardmeasure/fdp-launcher-quarkus
@@ -75,14 +70,14 @@ imageVersions:
       micronaut: docker.io/forwardmeasure/fdp-launcher-micronaut
     tag: "0.1.0-SNAPSHOT"
     digests:
-      quarkus: "sha256:923a03d5cf7de75f9cf1cae326575558bfb06033ab3368c8e5c3d002b644869d"
-      spring: "sha256:a7afe887dadd69604c1ee6b5858b487f249a17583b1a1397aa8a56fb05757770"
-      micronaut: "sha256:2651aff6e034ec94843661118bf3310b3ec45c146bcfd36fec3087ee2292ab2a"
+      quarkus: "sha256:a0fcc70d3953f0b6496159d67592e0e8ebb6067a01602235d901e7f4acd99108"
+      spring: "sha256:b6f9c2eeab1cdd6a96739a3ff461159b2d499daf060be403518ff9221982fae2"
+      micronaut: "sha256:94e025a516e14b86b82b0e12e9cebc39b490bd96645a80174a31cf80423793e4"
   flink:
     repository: docker.io/forwardmeasure/fdp-flink-runner
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:94b922f167d20825378d3902a8ba780d99a80c5a37ee1b142e03c930bfbdb7a5"
+    digest: "sha256:98b74c39e49b95c3a00d7e732c642c43a489013177378d1d988f1ef43053f61e"
   spark:
     repository: docker.io/forwardmeasure/fdp-spark-runner
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:574b7560fafcede727ef56d97ead04497a3ac5278f354cba33e1de504111682f"
+    digest: "sha256:945ab453bd8f4218b3f895c70a7d7e39a1a8655bbe79602597bedfee02ec3b42"

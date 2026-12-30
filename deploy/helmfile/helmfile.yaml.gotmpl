@@ -15,10 +15,12 @@ environments:
   base:
     values:
       - environments/base.yaml
+      - environments/chart-versions.yaml
   # Local / Testcontainers K3s cluster (in-cluster PostgreSQL + platform shared layer).
   k3s:
     values:
       - environments/base.yaml
+      - environments/chart-versions.yaml
       - environments/k3s.yaml.gotmpl
       - ../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl
       - ../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml
@@ -28,6 +30,7 @@ environments:
   gcp-openworkflow-prod:
     values:
       - environments/base.yaml
+      - environments/chart-versions.yaml
       - environments/gcp.yaml.gotmpl
       - ../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl
       - ../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml
@@ -37,13 +40,14 @@ environments:
   azure-example:
     values:
       - environments/base.yaml
+      - environments/chart-versions.yaml
       - environments/azure.yaml.gotmpl
 
 {{- $envLayers := dict
-  "base" (list "environments/base.yaml")
-  "k3s" (list "environments/base.yaml" "environments/k3s.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/k3s.yaml.gotmpl")
-  "gcp-openworkflow-prod" (list "environments/base.yaml" "environments/gcp.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/gcp-openworkflow-prod.yaml.gotmpl")
-  "azure-example" (list "environments/base.yaml" "environments/azure.yaml.gotmpl")
+  "base" (list "environments/base.yaml" "environments/chart-versions.yaml")
+  "k3s" (list "environments/base.yaml" "environments/chart-versions.yaml" "environments/k3s.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/k3s.yaml.gotmpl")
+  "gcp-openworkflow-prod" (list "environments/base.yaml" "environments/chart-versions.yaml" "environments/gcp.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/common.yaml.gotmpl" "../../../forwardmeasure-platform/deploy/helmfile/shared/chart-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/image-versions.yaml" "../../../forwardmeasure-platform/deploy/helmfile/shared/clusters/gcp-openworkflow-prod.yaml.gotmpl")
+  "azure-example" (list "environments/base.yaml" "environments/chart-versions.yaml" "environments/azure.yaml.gotmpl")
 }}
 {{- $envFiles := index $envLayers .Environment.Name | default (list) }}
 

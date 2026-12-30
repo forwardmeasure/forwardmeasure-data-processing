@@ -28,8 +28,8 @@ releases:
     {{- if eq .Values.chartSource.mode "local" }}
     chart: {{ .Values.chartSource.localPath }}
     {{- else }}
-    chart: {{ .Values.chartSource.repositoryChart }}
-    version: {{ .Values.chartSource.version | quote }}
+    chart: forwardmeasure/forwardmeasure-data-processing
+    version: {{ .Values.chartVersions.forwardmeasureDataProcessing | quote }}
     {{- end }}
     labels:
       stage: data-processing

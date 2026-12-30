@@ -1,0 +1,4 @@
+# forwardmeasure-data-processing's own chart pin, which forwardmeasure-platform's
+# deploy/scripts/sync-chart-versions.py moves to each released chart. Never edit it by hand.
+chartVersions:
+  forwardmeasureDataProcessing: "0.1.4"
