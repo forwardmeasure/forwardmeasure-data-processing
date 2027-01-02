@@ -58,11 +58,11 @@ imageVersions:
   operator:
     repository: docker.io/forwardmeasure/fdp-operator
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:6a0e3d9e4c412c38724a652f8408b3c54a19945941967ccbf6f35899afa3cb31"
+    digest: "sha256:819843f801dbb5d15f9463a5d376226e13fffd5cecf34764d16b5ab625211aa1"
   migrations:
     repository: docker.io/forwardmeasure/fdp-migrations
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:84b0be94f5d092f61b470dea1b8816f8f1b25e5e6f8eef4fdf4e53d745eee740"
+    digest: "sha256:5ed1bfa8f984594c7d67cdac4f89debe6b7445e9cca4e1968e27a0d40c3358c6"
   launcher:
     repositories:
       quarkus: docker.io/forwardmeasure/fdp-launcher-quarkus
@@ -70,14 +70,14 @@ imageVersions:
       micronaut: docker.io/forwardmeasure/fdp-launcher-micronaut
     tag: "0.1.0-SNAPSHOT"
     digests:
-      quarkus: "sha256:a0fcc70d3953f0b6496159d67592e0e8ebb6067a01602235d901e7f4acd99108"
-      spring: "sha256:b6f9c2eeab1cdd6a96739a3ff461159b2d499daf060be403518ff9221982fae2"
-      micronaut: "sha256:94e025a516e14b86b82b0e12e9cebc39b490bd96645a80174a31cf80423793e4"
+      quarkus: "sha256:c7011f8ebe36291834f19c1f67bb1c7b5862f547f1d9d2a92e0318433b132697"
+      spring: "sha256:e09f4d912618ced8ca4459646dff4edf876133398f69be8fdace64562d9675f2"
+      micronaut: "sha256:17d87243f48c8c8842791fa29bc3bfeb69bc26e910fcca3c6c27e3f57f780b2a"
   flink:
     repository: docker.io/forwardmeasure/fdp-flink-runner
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:98b74c39e49b95c3a00d7e732c642c43a489013177378d1d988f1ef43053f61e"
+    digest: "sha256:01d55afaeb54d7c2a4053221cd0a2cb63eab4ee12f06a80715f9784dee0da765"
   spark:
     repository: docker.io/forwardmeasure/fdp-spark-runner
     tag: "0.1.0-SNAPSHOT"
-    digest: "sha256:945ab453bd8f4218b3f895c70a7d7e39a1a8655bbe79602597bedfee02ec3b42"
+    digest: "sha256:76dd1bec80d5918d1528e999462948cef86a27fdf85256827f09bd074bb92dd3"
