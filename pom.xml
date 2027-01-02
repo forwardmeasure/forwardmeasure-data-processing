@@ -62,7 +62,7 @@
     <spark.version>4.2.1</spark.version>
     <hadoop.version>3.5.0</hadoop.version>
     <lz4-java.version>1.11.0</lz4-java.version>
-    <pulsar.version>4.2.2</pulsar.version>
+    <pulsar.version>5.0.2</pulsar.version>
     <kafka-clients.version>3.9.0</kafka-clients.version>
     <camel.version>4.23.0</camel.version>
     <jackson-jq.version>1.6.5</jackson-jq.version>
@@ -86,6 +86,7 @@
     <forwardmeasure-java-parent.version>1.1.0</forwardmeasure-java-parent.version>
     <forwardmeasure-authzen.version>1.1.0</forwardmeasure-authzen.version>
     <forwardmeasure-jpa.version>1.1.0</forwardmeasure-jpa.version>
+    <forwardmeasure-testcontainers.version>1.1.0</forwardmeasure-testcontainers.version>
     <!-- The entity profile catalogue (ScreeningDocuments qualifies identifiers with it) and the
          platform's data contracts (the screening document schema FDP's layout copies). -->
     <forwardmeasure-platform.version>1.1.0</forwardmeasure-platform.version>
@@ -297,6 +298,13 @@
         <groupId>${project.groupId}</groupId>
         <artifactId>fdp-launcher-micronaut-bindings</artifactId>
         <version>${revision}</version>
+      </dependency>
+
+      <!-- The Pulsar image the platform pins, for the integration tests -->
+      <dependency>
+        <groupId>com.forwardmeasure.testcontainers</groupId>
+        <artifactId>forwardmeasure-testcontainers-pulsar</artifactId>
+        <version>${forwardmeasure-testcontainers.version}</version>
       </dependency>
 
       <!-- ForwardMeasure Platform & JPA conventions -->

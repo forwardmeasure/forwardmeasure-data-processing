@@ -38,7 +38,11 @@ import org.testcontainers.pulsar.PulsarContainer;
 @Testcontainers(disabledWithoutDocker = true)
 class PulsarFlinkIT {
 
-  @Container static final PulsarContainer PULSAR = new PulsarContainer("apachepulsar/pulsar:4.0.1");
+  // The Pulsar image the platform pins, by its digest.
+  @Container
+  static final PulsarContainer PULSAR =
+      new PulsarContainer(
+          com.forwardmeasure.testcontainers.pulsar.PulsarContainerConfiguration.DEFAULT_IMAGE);
 
   @Test
   void chainsTwoFdpPipelinesBetweenRealPulsarTopicsPreservingKeysAndRawPayloads() throws Exception {
